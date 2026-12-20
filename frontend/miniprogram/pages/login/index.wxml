@@ -1,0 +1,12 @@
+<view class="card" style="margin-top: 80rpx; text-align: center;">
+  <view style="font-size: 64rpx;">⚡</view>
+  <view style="font-size: 38rpx; font-weight: 700; margin: 16rpx 0;">充电桩运维 AI 小程序</view>
+  <view style="font-size: 26rpx; color: #64748b; margin-bottom: 40rpx;">工单 · 故障 · 巡检 · 作业 · 消息全流程闭环</view>
+
+  <button class="btn-primary" open-type="getPhoneNumber" bindgetphonenumber="onWechatPhoneAuth">
+    微信授权手机号一键登录
+  </button>
+  <button style="margin-top: 24rpx; font-size: 28rpx;" bindtap="onDemoStaffLogin">
+    演示账号快速体验 (staff01)
+  </button>
+</view>

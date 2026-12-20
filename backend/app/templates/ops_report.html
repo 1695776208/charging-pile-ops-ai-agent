@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>{{ title }}</title>
+  <style>
+    body { font-family: "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2937; margin: 32px; line-height: 1.65; }
+    .header { border-bottom: 3px solid #1677ff; padding-bottom: 14px; margin-bottom: 24px; }
+    .header h1 { margin: 0 0 8px 0; font-size: 24px; color: #0f172a; }
+    .meta { color: #64748b; font-size: 13px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 18px 0; }
+    .kpi { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; }
+    .kpi-label { font-size: 12px; color: #64748b; }
+    .kpi-val { font-size: 20px; font-weight: 700; color: #1677ff; margin-top: 4px; }
+    h2 { font-size: 17px; color: #0f172a; border-left: 4px solid #1677ff; padding-left: 10px; margin-top: 26px; }
+    .box { background: #f8fafc; border-radius: 8px; padding: 14px 16px; border: 1px solid #e2e8f0; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; background: #fee2e2; color: #b91c1c; margin-right: 6px; }
+    .footer { margin-top: 32px; border-top: 1px solid #e2e8f0; padding-top: 12px; font-size: 12px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>{{ title }}</h1>
+    <div class="meta">报告编号：{{ report_no }} ｜ 报告类型：{{ report_type_label }} ｜ 统计周期：{{ period_start }} 至 {{ period_end }} ｜ 生成时间：{{ generated_at }}</div>
+  </div>
+
+  <h2>一、运行概览</h2>
+  <div class="box">{{ content.overview.summary }}</div>
+  <div class="kpi-grid">
+    <div class="kpi"><div class="kpi-label">工单总数</div><div class="kpi-val">{{ content.overview.kpis.total_orders }}</div></div>
+    <div class="kpi"><div class="kpi-label">完成率</div><div class="kpi-val">{{ content.overview.kpis.completion_rate }}%</div></div>
+    <div class="kpi"><div class="kpi-label">逾期率</div><div class="kpi-val">{{ content.overview.kpis.overdue_rate }}%</div></div>
+    <div class="kpi"><div class="kpi-label">设备在线率</div><div class="kpi-val">{{ content.overview.kpis.online_rate }}%</div></div>
+  </div>
+
+  <h2>二、充放电分析</h2>
+  <div class="box">
+    <p>{{ content.charge_discharge.summary }}</p>
+    <p>峰值功率：<b>{{ content.charge_discharge.peak_power_kw }} kW</b> ｜ 平均 SOC：<b>{{ content.charge_discharge.avg_soc_pct }}%</b> ｜ 平均 SOH：<b>{{ content.charge_discharge.avg_soh_pct }}%</b></p>
+  </div>
+
+  <h2>三、设备状态诊断</h2>
+  <div class="box">
+    <p>场站健康度评分：<b>{{ content.device_diagnosis.health_score }} / 100</b></p>
+    <p>{{ content.device_diagnosis.summary }}</p>
+  </div>
+
+  <h2>四、异常检测与告警</h2>
+  <div class="box">
+    <ul>
+      {% for item in content.anomalies %}
+      <li><span class="badge">{{ item.level }}</span><b>{{ item.station }}</b>：{{ item.detail }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <h2>五、根因分析</h2>
+  <div class="box">{{ content.root_cause }}</div>
+
+  <h2>六、可执行运维建议与趋势展望</h2>
+  <div class="box">
+    <ul>
+      {% for s in content.suggestions %}
+      <li>{{ s }}</li>
+      {% endfor %}
+    </ul>
+    <p><b>趋势预测：</b>{{ content.trend }}</p>
+  </div>
+
+  <div class="footer">本报告由 充电桩运维管理 AI Agent 平台（多 Agent 协同编排引擎 + 确定性规则分析引擎）自动生成，数据可追溯可审计。</div>
+</body>
+</html>

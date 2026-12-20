@@ -1,0 +1,35 @@
+{
+  "pages": [
+    "pages/workorder/index",
+    "pages/fault/index",
+    "pages/subtask/index",
+    "pages/message/index",
+    "pages/mine/index",
+    "pages/login/index"
+  ],
+  "window": {
+    "backgroundTextStyle": "dark",
+    "navigationBarBackgroundColor": "#0f172a",
+    "navigationBarTitleText": "光储充运维AI助手",
+    "navigationBarTextStyle": "white"
+  },
+  "tabBar": {
+    "color": "#64748b",
+    "selectedColor": "#1677ff",
+    "backgroundColor": "#ffffff",
+    "list": [
+      { "pagePath": "pages/workorder/index", "text": "工单" },
+      { "pagePath": "pages/fault/index", "text": "故障" },
+      { "pagePath": "pages/subtask/index", "text": "作业" },
+      { "pagePath": "pages/message/index", "text": "消息" },
+      { "pagePath": "pages/mine/index", "text": "我的" }
+    ]
+  },
+  "permission": {
+    "scope.userLocation": {
+      "desc": "用于现场巡检GPS签到签退与充电站点路径导航"
+    }
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

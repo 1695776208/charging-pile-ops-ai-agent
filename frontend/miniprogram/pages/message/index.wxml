@@ -1,0 +1,10 @@
+<view>
+  <view class="card" wx:for="{{messages}}" wx:key="id" data-id="{{item.id}}" bindtap="openDetail">
+    <view style="display:flex; justify-content:space-between;">
+      <text class="tag">{{item.msg_type}}</text>
+      <text wx:if="{{!item.is_read}}" style="color:#dc2626; font-size:22rpx;">● 未读</text>
+    </view>
+    <view style="font-weight:700; margin:8rpx 0;">{{item.title}}</view>
+    <view style="font-size:24rpx; color:#475569;">{{item.content}}</view>
+  </view>
+</view>

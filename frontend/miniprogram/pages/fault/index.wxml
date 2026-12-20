@@ -1,0 +1,29 @@
+<view>
+  <view class="kpi-grid">
+    <view class="kpi-item"><view class="kpi-val">{{summary.reported_total}}</view><view class="kpi-lbl">累计已上报</view></view>
+    <view class="kpi-item"><view class="kpi-val" style="color:#16a34a">{{summary.verified_count}}</view><view class="kpi-lbl">已核查</view></view>
+    <view class="kpi-item"><view class="kpi-val" style="color:#dc2626">{{summary.pending_count}}</view><view class="kpi-lbl">待核查</view></view>
+  </view>
+
+  <view class="card">
+    <view style="font-weight:700; margin-bottom:12rpx;">快速故障上报（支持草稿/确认上报）</view>
+    <textarea placeholder="描述充电桩故障现象、告警码或异常温度..." value="{{desc}}" bindinput="onDesc" style="width:100%; height:120rpx; background:#f8fafc; padding:12rpx;" />
+    <view style="display:flex; gap:14rpx; margin-top:14rpx;">
+      <button size="mini" bindtap="saveDraft">保存草稿</button>
+      <button size="mini" type="warn" bindtap="confirmReport">确认上报</button>
+    </view>
+  </view>
+
+  <view class="card" wx:for="{{faults}}" wx:key="id">
+    <view style="display:flex; justify-content:space-between;">
+      <text class="tag tag-danger">{{item.fault_level}}</text>
+      <text class="tag">{{item.status}}</text>
+    </view>
+    <view style="font-weight:700; margin-top:8rpx;">{{item.station_name}} · {{item.pile_asset_code}}</view>
+    <view style="font-size:26rpx; color:#475569; margin:8rpx 0;">{{item.description}}</view>
+    <view style="display:flex; gap:12rpx; margin-top:12rpx;">
+      <button wx:if="{{item.status==='待核查'}}" size="mini" type="primary" data-id="{{item.id}}" data-level="{{item.fault_level}}" bindtap="verifyPass">核查通过</button>
+      <button size="mini" data-desc="{{item.description}}" bindtap="aiDiagnose">AI 诊断</button>
+    </view>
+  </view>
+</view>

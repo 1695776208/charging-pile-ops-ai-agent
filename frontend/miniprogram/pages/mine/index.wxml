@@ -1,0 +1,6 @@
+<view class="card" wx:if="{{user}}">
+  <view style="font-size:34rpx; font-weight:700;">{{user.real_name}}</view>
+  <view style="font-size:26rpx; color:#64748b; margin-top:8rpx;">手机号：{{user.phone}} ｜ 角色：{{user.role_name}}</view>
+  <view style="font-size:26rpx; color:#1677ff; margin-top:8rpx;">数据权限：{{user.data_scope}} ｜ 项目：{{user.project_name || '全平台'}}</view>
+  <button style="margin-top:32rpx;" type="warn" bindtap="logout">退出登录</button>
+</view>

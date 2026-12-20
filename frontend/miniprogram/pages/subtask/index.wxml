@@ -1,0 +1,14 @@
+<view>
+  <view class="card" wx:for="{{subtasks}}" wx:key="id">
+    <view style="display:flex; justify-content:space-between;">
+      <text class="tag">{{item.order_type}} #{{item.sequence}}</text>
+      <text class="tag {{item.status==='已完成' ? 'tag-success' : ''}}">{{item.status}}</text>
+    </view>
+    <view style="font-weight:700; margin:10rpx 0;">{{item.order_name}}</view>
+    <view style="font-size:24rpx; color:#64748b;">{{item.station_name}} · 计划 {{item.plan_date}}</view>
+    <view style="display:flex; gap:12rpx; margin-top:14rpx;">
+      <button wx:if="{{item.status==='待完成'}}" size="mini" type="primary" data-id="{{item.id}}" bindtap="gpsCheckin">GPS 签到</button>
+      <button wx:if="{{item.status!=='已完成'}}" size="mini" data-id="{{item.id}}" bindtap="scanAndSubmit">扫码+录入巡检</button>
+    </view>
+  </view>
+</view>

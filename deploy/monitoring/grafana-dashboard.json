@@ -1,0 +1,43 @@
+{
+  "title": "充电桩运维管理 AI Agent 平台监控看板",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "API 请求 QPS（按状态码）",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [{ "expr": "sum by (status) (rate(charging_ops_http_requests_total[1m]))" }]
+    },
+    {
+      "id": 2,
+      "type": "bargauge",
+      "title": "LangGraph 各节点平均耗时分布 (s)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [{ "expr": "charging_ops_agent_node_duration_seconds_avg" }]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "AI 方案下发成功总数",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 8 },
+      "targets": [{ "expr": "charging_ops_agent_events_total{event=\"workflow_dispatched\"}" }]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "异常重排累计次数",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 8 },
+      "targets": [{ "expr": "charging_ops_agent_events_total{event=\"workflow_replanned\"}" }]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "LLM 降级/错误计数",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 8 },
+      "targets": [{ "expr": "charging_ops_agent_events_total{event=\"llm_error\"}" }]
+    }
+  ]
+}

@@ -1,0 +1,208 @@
+# =============================================================================
+# 充电桩运维管理 AI Agent 平台 - Kubernetes 生产部署清单
+# 严格对齐方案第九章 (9.1 容器化部署 / 9.2 环境划分 / 9.3 ConfigMap + Secret)
+# =============================================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: charging-ops-prod
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: charging-ops-config
+  namespace: charging-ops-prod
+data:
+  APP_ENV: "prod"
+  LLM_BASE_URL: "https://api.deepseek.com/v1"
+  LLM_MODEL: "deepseek-chat"
+  ZHIPU_BASE_URL: "https://open.bigmodel.cn/api/paas/v4"
+  ZHIPU_MODEL: "glm-4-flash"
+  EMBEDDING_MODEL: "embedding-3"
+  LANGCHAIN_TRACING_V2: "true"
+  LANGCHAIN_PROJECT: "maintenance-agent"
+  MILVUS_URI: "http://milvus:19530"
+  MINIO_ENDPOINT: "minio:9000"
+  REDIS_URL: "redis://redis:6379/0"
+  CELERY_BROKER_URL: "amqp://guest:guest@rabbitmq:5672//"
+  CELERY_RESULT_BACKEND: "redis://redis:6379/1"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: charging-ops-secret
+  namespace: charging-ops-prod
+type: Opaque
+stringData:
+  DATABASE_URL: "postgresql+asyncpg://postgres:REPLACE_ME@postgres:5432/charging_ops"
+  JWT_SECRET_KEY: "REPLACE_WITH_256BIT_PRODUCTION_SECRET"
+  LLM_API_KEY: "REPLACE_WITH_DEEPSEEK_API_KEY"
+  ZHIPU_API_KEY: "REPLACE_WITH_ZHIPU_API_KEY"
+  LANGCHAIN_API_KEY: "REPLACE_WITH_LANGSMITH_KEY"
+  MINIO_ACCESS_KEY: "REPLACE_MINIO_KEY"
+  MINIO_SECRET_KEY: "REPLACE_MINIO_SECRET"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fastapi-backend
+  namespace: charging-ops-prod
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: fastapi-backend
+  template:
+    metadata:
+      labels:
+        app: fastapi-backend
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: fastapi
+          image: registry.example.com/charging-ops/backend:1.0.0
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: charging-ops-config
+            - secretRef:
+                name: charging-ops-secret
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "2000m"
+              memory: "2Gi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fastapi-backend
+  namespace: charging-ops-prod
+spec:
+  selector:
+    app: fastapi-backend
+  ports:
+    - port: 8000
+      targetPort: 8000
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: fastapi-backend-hpa
+  namespace: charging-ops-prod
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: fastapi-backend
+  minReplicas: 3
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 65
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: celery-worker
+  namespace: charging-ops-prod
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: celery-worker
+  template:
+    metadata:
+      labels:
+        app: celery-worker
+    spec:
+      containers:
+        - name: worker
+          image: registry.example.com/charging-ops/backend:1.0.0
+          command: ["celery", "-A", "app.tasks.celery_app.celery_app", "worker", "--loglevel=info", "--concurrency=4"]
+          envFrom:
+            - configMapRef:
+                name: charging-ops-config
+            - secretRef:
+                name: charging-ops-secret
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: charging-ops-prod
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:15-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: charging_ops
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              value: REPLACE_ME
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: charging-ops-ingress
+  namespace: charging-ops-prod
+  annotations:
+    nginx.ingress.kubernetes.io/limit-rps: "200"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/websocket-services: "fastapi-backend"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: ops.charging-ai.example.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: fastapi-backend
+                port:
+                  number: 8000
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: admin-web
+                port:
+                  number: 80

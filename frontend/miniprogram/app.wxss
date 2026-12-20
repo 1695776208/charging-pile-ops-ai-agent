@@ -1,0 +1,39 @@
+page {
+  background: #f1f5f9;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  color: #0f172a;
+}
+.card {
+  background: #ffffff;
+  border-radius: 16rpx;
+  padding: 24rpx;
+  margin: 20rpx;
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.06);
+}
+.kpi-grid {
+  display: flex;
+  justify-content: space-between;
+  margin: 20rpx;
+  gap: 16rpx;
+}
+.kpi-item {
+  flex: 1;
+  background: #ffffff;
+  border-radius: 14rpx;
+  padding: 20rpx 12rpx;
+  text-align: center;
+}
+.kpi-val { font-size: 40rpx; font-weight: 700; color: #1677ff; }
+.kpi-lbl { font-size: 24rpx; color: #64748b; margin-top: 6rpx; }
+.tag {
+  display: inline-block;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  background: #e0f2fe;
+  color: #0369a1;
+  margin-right: 10rpx;
+}
+.tag-danger { background: #fee2e2; color: #b91c1c; }
+.tag-success { background: #dcfce7; color: #15803d; }
+.btn-primary { background: #1677ff; color: #ffffff; border-radius: 12rpx; font-size: 28rpx; }

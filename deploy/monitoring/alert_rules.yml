@@ -1,0 +1,43 @@
+groups:
+  # 严格对齐方案 8.3 告警规则
+  - name: charging_ops_ai_agent_alerts
+    rules:
+      - alert: HighApiErrorRate
+        expr: sum(rate(charging_ops_http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(charging_ops_http_requests_total[5m])), 1) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "API 5xx 错误率超过 5%"
+
+      - alert: AgentWorkflowFailures
+        expr: increase(charging_ops_agent_events_total{event="workflow_failed"}[10m]) > 0
+        for: 1m
+        labels:
+          severity: high
+        annotations:
+          summary: "AI Agent 工单调度或方案求解任务失败"
+
+      - alert: LLMCallErrorsSpike
+        expr: increase(charging_ops_agent_events_total{event="llm_error"}[5m]) >= 3
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "LLM 接口调用异常频发，已自动启用降级模式"
+
+      - alert: FrequentExceptionReplanning
+        expr: increase(charging_ops_agent_events_total{event="workflow_replanned"}[30m]) >= 5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "异常重排频率异常偏高，请排查站点或排班波动"
+
+      - alert: SolverNodeSlowLatency
+        expr: charging_ops_agent_node_duration_seconds_avg{node="work_order_generation"} > 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CP-SAT / 混合求解节点平均耗时超过 5 秒"

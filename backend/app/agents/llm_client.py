@@ -1,0 +1,159 @@
+from __future__ import annotations
+
+import os
+import re
+import time
+from typing import Any, Optional
+
+from app.core.config import get_settings
+from app.core.observability import metrics_registry
+
+
+def clean_plain_text(text: str, max_len: int = 1200) -> str:
+    """Strip ugly Markdown markup (##, **, |---|, code fences) into crisp plain Chinese prose."""
+    if not text:
+        return ""
+    s = str(text)
+    s = re.sub(r"```[\s\S]*?```", "", s)
+    s = re.sub(r"^\s*\|[\s\-:|]+\|\s*$", "", s, flags=re.MULTILINE)
+    s = re.sub(r"\|\s*", " ", s)
+    s = re.sub(r"^\s*#{1,6}\s*", "", s, flags=re.MULTILINE)
+    s = s.replace("**", "").replace("__", "").replace("`", "")
+    s = re.sub(r"^\s*[-*•]\s+", "• ", s, flags=re.MULTILINE)
+    s = re.sub(r"---+", "", s)
+    s = re.sub(r"\n{3,}", "\n\n", s)
+    s = re.sub(r"[ \t]{2,}", " ", s).strip()
+    return s[:max_len]
+
+
+class LLMGateway:
+    """Dual-engine live LLM adapter:
+    1) Primary: DeepSeek API (deepseek-chat)
+    2) Automatic Failover: Zhipu GLM API (glm-4-flash / OpenAI-compatible endpoint)
+    3) Offline/Timeout Protection: Structured deterministic fallback (Section 4.1 & 11)
+    """
+
+    def _provider_chain(self) -> list[dict[str, str]]:
+        settings = get_settings()
+        if os.getenv("DISABLE_LIVE_LLM", "").lower() in ("1", "true", "yes"):
+            return []
+
+        chain: list[dict[str, str]] = []
+        deepseek_entry = (
+            {
+                "name": "deepseek",
+                "base_url": settings.LLM_BASE_URL,
+                "api_key": settings.LLM_API_KEY,
+                "model": settings.LLM_MODEL,
+            }
+            if settings.LLM_API_KEY
+            else None
+        )
+        zhipu_entry = (
+            {
+                "name": "zhipu",
+                "base_url": settings.ZHIPU_BASE_URL,
+                "api_key": settings.ZHIPU_API_KEY,
+                "model": settings.ZHIPU_MODEL,
+            }
+            if settings.ZHIPU_API_KEY
+            else None
+        )
+
+        if settings.LLM_PROVIDER.lower() == "zhipu":
+            if zhipu_entry:
+                chain.append(zhipu_entry)
+            if deepseek_entry:
+                chain.append(deepseek_entry)
+        else:
+            if deepseek_entry:
+                chain.append(deepseek_entry)
+            if zhipu_entry:
+                chain.append(zhipu_entry)
+        return chain
+
+    async def generate(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        fallback_text: str,
+        agent_name: str = "assistant",
+        temperature: Optional[float] = None,
+        prefer_provider: Optional[str] = None,
+    ) -> dict[str, Any]:
+        settings = get_settings()
+        t0 = time.perf_counter()
+        chain = self._provider_chain()
+
+        if prefer_provider:
+            chain.sort(key=lambda p: 0 if p["name"] == prefer_provider.lower() else 1)
+
+        last_err: Optional[str] = None
+        for provider in chain:
+            try:
+                from langchain_core.messages import HumanMessage, SystemMessage
+                from langchain_openai import ChatOpenAI
+
+                llm = ChatOpenAI(
+                    model=provider["model"],
+                    api_key=provider["api_key"],
+                    base_url=provider["base_url"],
+                    temperature=temperature if temperature is not None else settings.LLM_TEMPERATURE,
+                    timeout=settings.LLM_TIMEOUT_SECONDS,
+                    max_retries=1,
+                )
+                resp = await llm.ainvoke(
+                    [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]
+                )
+                text = str(resp.content).strip()
+                if not text:
+                    raise ValueError("Empty LLM response")
+                elapsed_ms = int((time.perf_counter() - t0) * 1000)
+                usage = getattr(resp, "response_metadata", {}).get("token_usage", {}) or {}
+                metrics_registry.inc_agent_event(f"llm_success_{provider['name']}_{agent_name}")
+                return {
+                    "text": text,
+                    "provider": provider["name"],
+                    "model": provider["model"],
+                    "mode": "live_llm",
+                    "duration_ms": elapsed_ms,
+                    "prompt_tokens": int(usage.get("prompt_tokens", len(user_prompt) // 3)),
+                    "completion_tokens": int(usage.get("completion_tokens", len(text) // 3)),
+                }
+            except Exception as exc:
+                last_err = f"{provider['name']}:{exc}"
+                metrics_registry.inc_agent_event(f"llm_error_{provider['name']}")
+                metrics_registry.inc_agent_event("llm_error")
+                metrics_registry.push_alert(
+                    "llm_call_error",
+                    "warning",
+                    f"LLM({provider['name']}/{provider['model']})调用异常，尝试切换备用模型或降级 ({agent_name})",
+                )
+
+        elapsed_ms = max(12, int((time.perf_counter() - t0) * 1000))
+        metrics_registry.inc_agent_event(f"llm_fallback_{agent_name}")
+        return {
+            "text": fallback_text,
+            "provider": "deterministic",
+            "model": f"{settings.LLM_MODEL}(deterministic-assisted)",
+            "mode": "structured_fallback",
+            "duration_ms": elapsed_ms,
+            "prompt_tokens": len(system_prompt + user_prompt) // 4,
+            "completion_tokens": len(fallback_text) // 4,
+            "fallback_reason": last_err,
+        }
+
+    def configured_providers(self) -> dict[str, Any]:
+        settings = get_settings()
+        return {
+            "primary_provider": settings.LLM_PROVIDER,
+            "deepseek_configured": bool(settings.LLM_API_KEY),
+            "deepseek_model": settings.LLM_MODEL,
+            "zhipu_configured": bool(settings.ZHIPU_API_KEY),
+            "zhipu_model": settings.ZHIPU_MODEL,
+            "zhipu_embedding_model": settings.ZHIPU_EMBEDDING_MODEL,
+        }
+
+
+llm_gateway = LLMGateway()

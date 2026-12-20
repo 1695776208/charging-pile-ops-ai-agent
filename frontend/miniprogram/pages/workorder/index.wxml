@@ -1,0 +1,29 @@
+<view>
+  <view class="kpi-grid">
+    <view class="kpi-item"><view class="kpi-val">{{summary.total}}</view><view class="kpi-lbl">工单总数</view></view>
+    <view class="kpi-item"><view class="kpi-val" style="color:#d97706">{{summary.pending}}</view><view class="kpi-lbl">待办工单</view></view>
+    <view class="kpi-item"><view class="kpi-val" style="color:#16a34a">{{summary.completed}}</view><view class="kpi-lbl">已办工单</view></view>
+  </view>
+
+  <view class="card" style="padding: 16rpx 24rpx;">
+    <input placeholder="模糊搜索工单编号/名称/站点" value="{{keyword}}" bindinput="onKeyword" bindconfirm="loadOrders" />
+  </view>
+
+  <view class="card" wx:for="{{orders}}" wx:key="id">
+    <view style="display:flex; justify-content:space-between; margin-bottom:10rpx;">
+      <view>
+        <text class="tag">{{item.order_type}}</text>
+        <text class="tag {{item.time_status==='逾期' ? 'tag-danger' : ''}}">{{item.time_status}}</text>
+      </view>
+      <text style="font-size:24rpx; color:#1677ff; font-weight:700;">{{item.status}}</text>
+    </view>
+    <view style="font-size:30rpx; font-weight:700;">{{item.order_name}}</view>
+    <view style="font-size:24rpx; color:#64748b; margin:8rpx 0;">{{item.order_no}} ｜ {{item.station_name}}</view>
+    <view style="font-size:24rpx; color:#475569;">巡检：{{item.inspect_start_date}} ~ {{item.inspect_end_date}}（{{item.subtask_completed}}/{{item.subtask_total}}）</view>
+    <view style="display:flex; gap:14rpx; margin-top:16rpx;">
+      <button wx:if="{{item.status==='待接单'}}" size="mini" type="primary" data-id="{{item.id}}" bindtap="acceptOrder">接受工单</button>
+      <button wx:if="{{item.status==='待接单'}}" size="mini" type="warn" data-id="{{item.id}}" bindtap="rejectOrder">退回</button>
+      <button size="mini" data-lat="{{item.station_lat}}" data-lng="{{item.station_lng}}" data-name="{{item.station_name}}" data-addr="{{item.station_address}}" bindtap="openNavigation">站点导航</button>
+    </view>
+  </view>
+</view>

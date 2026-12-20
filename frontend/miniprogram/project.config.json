@@ -1,0 +1,14 @@
+{
+  "description": "充电桩运维管理 AI Agent 微信小程序端",
+  "packOptions": { "ignore": [] },
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true
+  },
+  "compileType": "miniprogram",
+  "appid": "wx0000000000000000",
+  "projectname": "charging-ops-miniprogram"
+}
