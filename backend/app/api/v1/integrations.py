@@ -8,8 +8,8 @@ from app.core.cache import cache_manager
 from app.core.database import get_db
 from app.core.observability import metrics_registry
 from app.core.security import CurrentUserContext, get_current_user
+from app.mcp_server.ops_mcp import ops_mcp_server
 from app.models.entities import AIExceptionEvent, FaultReport, Project, Station, WorkOrder
-from app.services.integration_service import integration_service
 
 router = APIRouter(prefix="/integrations", tags=["外部系统集成、地图导航与监控预警"])
 
@@ -23,50 +23,45 @@ async def get_station_energy_realtime(
     st = (await db.execute(select(Station).where(Station.id == station_id))).scalar_one_or_none()
     if not st:
         raise HTTPException(status_code=404, detail="站点不存在")
-    return integration_service.get_energy_storage_realtime(st.station_code, st.station_name)
+    return await ops_mcp_server.call_tool(db, "get_energy_storage_realtime", {"station_id": st.id})
 
 
 @router.get("/power-market")
 async def get_power_market(
     region: str = Query(default="上海市"),
     _: CurrentUserContext = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
-    return integration_service.get_power_market_tariff(region)
+    return await ops_mcp_server.call_tool(db, "get_power_market_tariff", {"region": region})
 
 
 @router.get("/weather")
 async def get_weather(
     region: str = Query(default="上海市"),
-    lat: float = Query(default=31.2304),
-    lng: float = Query(default=121.4737),
+    lat: float | None = Query(default=None),
+    lng: float | None = Query(default=None),
     _: CurrentUserContext = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
-    return integration_service.get_weather_advisory(region, lat, lng)
+    return await ops_mcp_server.call_tool(db, "get_weather_advisory", {"region": region, "lat": lat, "lng": lng})
 
 
 @router.get("/navigation/{station_id}")
 async def get_station_navigation(
     station_id: str,
-    origin_lat: float = Query(default=31.2304),
-    origin_lng: float = Query(default=121.4737),
+    origin_lat: float | None = Query(default=None),
+    origin_lng: float | None = Query(default=None),
     _: CurrentUserContext = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Section 3.10 二期扩展：站点导航、路线规划与微信位置分享卡片。"""
+    """Section 3.10 二期扩展：通过标准 MCP 路线规划工具调用高德/OSRM 计算真实驾车路线与导航卡片。"""
     st = (await db.execute(select(Station).where(Station.id == station_id))).scalar_one_or_none()
     if not st:
         raise HTTPException(status_code=404, detail="站点不存在")
-    return integration_service.plan_station_route(
-        origin_lat,
-        origin_lng,
-        {
-            "id": st.id,
-            "station_name": st.station_name,
-            "address": st.address,
-            "latitude": st.latitude,
-            "longitude": st.longitude,
-            "gun_count": st.gun_count,
-        },
+    return await ops_mcp_server.call_tool(
+        db,
+        "plan_station_route",
+        {"station_id": st.id, "origin_lat": origin_lat, "origin_lng": origin_lng},
     )
 
 

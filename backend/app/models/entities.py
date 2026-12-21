@@ -593,3 +593,67 @@ class LeaveRequest(Base):
     reassigned: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now)
+
+
+class AIChatSession(Base):
+    """AI Copilot 多轮对话会话表（按用户隔离持久化）。"""
+
+    __tablename__ = "ai_chat_session"
+
+    id: Mapped[str] = mapped_column(GUID(), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(GUID(), ForeignKey("user.id"), index=True)
+    title: Mapped[str] = mapped_column(String(128), default="新对话")
+    channel: Mapped[str] = mapped_column(String(32), default="h5")  # h5 / admin
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now, index=True)
+
+
+class AIChatMessage(Base):
+    """AI Copilot 多轮消息明细表（含工具调用轨迹、行动卡片与追问建议）。"""
+
+    __tablename__ = "ai_chat_message"
+
+    id: Mapped[str] = mapped_column(GUID(), primary_key=True, default=new_uuid)
+    session_id: Mapped[str] = mapped_column(GUID(), ForeignKey("ai_chat_session.id"), index=True)
+    role: Mapped[str] = mapped_column(String(16))  # user / assistant
+    content: Mapped[str] = mapped_column(Text, default="")
+    tool_traces: Mapped[list] = mapped_column(JSONType, default=list)
+    action_cards: Mapped[list] = mapped_column(JSONType, default=list)
+    follow_ups: Mapped[list] = mapped_column(JSONType, default=list)
+    model_used: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)
+
+
+class AIExamPaper(Base):
+    """基于 RAG 知识库生成的员工运维技能考核试卷表。"""
+
+    __tablename__ = "ai_exam_paper"
+
+    id: Mapped[str] = mapped_column(GUID(), primary_key=True, default=new_uuid)
+    title: Mapped[str] = mapped_column(String(160))
+    category: Mapped[str] = mapped_column(String(64), default="全部知识库")
+    source_doc_titles: Mapped[list] = mapped_column(JSONType, default=list)
+    questions: Mapped[list] = mapped_column(JSONType, default=list)
+    pass_score: Mapped[int] = mapped_column(Integer, default=80)
+    total_score: Mapped[int] = mapped_column(Integer, default=100)
+    created_by: Mapped[Optional[str]] = mapped_column(GUID(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)
+
+
+class AIExamAssignment(Base):
+    """员工考核下发与作答阅卷记录表。"""
+
+    __tablename__ = "ai_exam_assignment"
+
+    id: Mapped[str] = mapped_column(GUID(), primary_key=True, default=new_uuid)
+    paper_id: Mapped[str] = mapped_column(GUID(), ForeignKey("ai_exam_paper.id"), index=True)
+    user_id: Mapped[str] = mapped_column(GUID(), ForeignKey("user.id"), index=True)
+    status: Mapped[str] = mapped_column(String(24), default="待作答", index=True)  # 待作答 / 已完成
+    answers: Mapped[dict] = mapped_column(JSONType, default=dict)
+    grading_detail: Mapped[list] = mapped_column(JSONType, default=list)
+    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    passed: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    ai_feedback: Mapped[str] = mapped_column(Text, default="")
+    weak_topics: Mapped[list] = mapped_column(JSONType, default=list)
+    assigned_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)
+    submitted_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)

@@ -277,18 +277,38 @@ class MaintenanceSuggestAgent:
         user: Optional[CurrentUserContext] = None,
     ) -> dict[str, Any]:
         rag_hits = await rag_engine.search(db, query=f"SOP 运维建议 {diagnosis_summary} {context}", category="SOP知识库", user=user, top_k=3)
-        weather = await ops_mcp_server.call_tool(db, "get_weather_advisory", {"region": "上海市"})
-        tariff = await ops_mcp_server.call_tool(db, "get_power_market_tariff", {"region": "上海市"})
+        target_region = "上海市"
+        target_station_id = station_id
+        if station_id:
+            st_obj = (await db.execute(select(Station).where(Station.id == station_id))).scalar_one_or_none()
+            if st_obj and "深圳" in (st_obj.address or ""):
+                target_region = "深圳市"
+        else:
+            st_obj = (await db.execute(select(Station).limit(1))).scalar_one_or_none()
+            target_station_id = st_obj.id if st_obj else None
 
+        weather = await ops_mcp_server.call_tool(db, "get_weather_advisory", {"region": target_region})
+        tariff = await ops_mcp_server.call_tool(db, "get_power_market_tariff", {"region": target_region})
+        route_plan = (
+            await ops_mcp_server.call_tool(db, "plan_station_route", {"station_id": target_station_id})
+            if target_station_id
+            else None
+        )
+
+        route_hint = (
+            f"（路线规划：{route_plan['route_summary']}）"
+            if route_plan and not route_plan.get("error")
+            else ""
+        )
         actions = [
-            {"priority": "P0-立即执行", "action": "优先安排高压电工资质人员对过温/绝缘告警桩实施现场消缺，确保备件随车携带", "expected_effect": "故障停机时长缩短 40%"},
-            {"priority": "P1-24小时内", "action": f"结合气象预警（{weather['condition']} {weather['temperature_c']}℃），对户外超充枪头及储能液冷管路开展防凝露特巡", "expected_effect": "降低低温绝缘误报 60%"},
-            {"priority": "P2-本周优化", "action": "在电力市场谷段(00:00-06:00, 0.34元/kWh)窗口执行固件升级与预防性维护，避开尖峰(1.42元/kWh)放电套利时段", "expected_effect": "减少运维期间营收损失约 2,480元/日"},
+            {"priority": "P0-立即执行", "action": f"优先安排高压电工资质人员对过温/绝缘告警桩实施现场消缺，确保备件随车携带{route_hint}", "expected_effect": "故障停机时长缩短 40%"},
+            {"priority": "P1-24小时内", "action": f"结合实时气象（{weather['region']} {weather['condition']} {weather['temperature_c']}℃），{weather['alert']}", "expected_effect": "降低极端天气引发的故障率 60%"},
+            {"priority": "P2-本周优化", "action": f"当前处于{tariff['current_tier']}({tariff['current_slot']}, {tariff['current_price']}元/kWh)，建议在谷段窗口执行固件升级与预防性维护，避开尖峰放电套利时段", "expected_effect": f"减少运维期间营收损失约 {tariff['estimated_daily_arbitrage_cny']}元/日"},
         ]
         fallback = "；".join(f"[{a['priority']}] {a['action']}" for a in actions)
         llm_res = await llm_gateway.generate(
             system_prompt="你是光储充场站运维建议专家，用2-3句简洁纯中文总结最优先的运维动作，禁止使用#、*、|等Markdown符号。",
-            user_prompt=f"诊断背景：{diagnosis_summary} {context}\n气象：{weather['condition']} {weather['temperature_c']}℃",
+            user_prompt=f"诊断背景：{diagnosis_summary} {context}\n气象：{weather['condition']} {weather['temperature_c']}℃\n路线：{route_hint}",
             fallback_text=fallback,
             agent_name="maintenance_suggest",
         )
@@ -297,6 +317,7 @@ class MaintenanceSuggestAgent:
             "sop_references": rag_hits,
             "weather_context": weather,
             "tariff_context": tariff,
+            "route_context": route_plan,
             "summary_text": clean_plain_text(llm_res["text"], max_len=320),
             "model_used": llm_res["model"],
         }

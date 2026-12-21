@@ -97,6 +97,9 @@ class Settings(BaseSettings):
     # Notification Channels
     FEISHU_WEBHOOK_URL: str = ""
     FEISHU_WEBHOOK_SECRET: str = ""
+    FEISHU_APP_ID: str = ""
+    FEISHU_APP_SECRET: str = ""
+    FEISHU_PERSONAL_CHAT_ID: str = ""
     SMTP_HOST: str = ""
     SMTP_PORT: int = 465
     SMTP_USER: str = ""

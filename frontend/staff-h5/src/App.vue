@@ -89,7 +89,7 @@
         @open-order="jumpOpenOrder"
       />
 
-      <!-- TAB 5: 我的（台账 / 知识库 / AI排障助手 / 请假 / 切换师傅） -->
+      <!-- TAB 5: 我的（台账 / 知识库 / AI全能助手 / 技能考核 / 个人飞书 / 请假 / 切换师傅） -->
       <MineTab
         v-else-if="tab === 'mine'"
         :user="user"
@@ -99,7 +99,20 @@
         @switch-staff="switchToStaff"
         @locate-pile="jumpLocatePile"
         @report-pile="jumpReportPile"
+        @goto-tab="(t) => (tab = t)"
       />
+
+      <!-- 全局悬浮 AI Copilot 快捷入口 + 弹层 -->
+      <button v-if="!copilotOpen" class="fab-ai" @click="copilotOpen = true" title="打开 AI 运维全能助手">🤖 AI</button>
+      <div v-if="copilotOpen" class="copilot-modal">
+        <CopilotChat
+          :user="user"
+          @close="copilotOpen = false"
+          @notify="notify"
+          @goto-tab="(t) => { copilotOpen = false; tab = t }"
+          @open-feishu-binding="copilotOpen = false; tab = 'mine'"
+        />
+      </div>
 
       <!-- 底部 5 Tab 导航栏（参考商业小程序：地图 / 工单 / 故障 / 消息 / 我的） -->
       <div class="tabbar">
@@ -133,6 +146,7 @@ import WorkOrdersTab from './components/WorkOrdersTab.vue'
 import FaultsTab from './components/FaultsTab.vue'
 import MessagesTab from './components/MessagesTab.vue'
 import MineTab from './components/MineTab.vue'
+import CopilotChat from './components/CopilotChat.vue'
 
 const token = ref(localStorage.getItem('staff_h5_token') || '')
 const user = ref(JSON.parse(localStorage.getItem('staff_h5_user') || 'null'))
@@ -147,6 +161,7 @@ const orderKeyword = ref('')
 const openOrderId = ref('')
 const mapFocusPileId = ref('')
 const reportPrefillPile = ref(null)
+const copilotOpen = ref(false)
 
 const quickStaff = [
   { u: 'staff01', name: '李明', tag: '张江站 · 高压/液冷' },

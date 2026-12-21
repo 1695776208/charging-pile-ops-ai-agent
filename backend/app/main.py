@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api.v1 import admin, ai_agent, auth, faults, integrations, leaves, messages_stats, work_orders
+from app.api.v1 import admin, ai_agent, auth, exams, faults, integrations, leaves, messages_stats, work_orders
 from app.core import database
 from app.core.cache import cache_manager
 from app.core.config import get_settings
@@ -125,6 +125,7 @@ app.include_router(messages_stats.router, prefix="/api/v1")
 app.include_router(admin.router, prefix="/api/v1")
 app.include_router(integrations.router, prefix="/api/v1")
 app.include_router(leaves.router, prefix="/api/v1")
+app.include_router(exams.router, prefix="/api/v1")
 app.include_router(ai_agent.router, prefix="/api/v1")
 
 
@@ -144,3 +145,41 @@ async def health_check():
 @app.get("/metrics", tags=["系统监控"])
 async def prometheus_metrics():
     return PlainTextResponse(metrics_registry.render_prometheus(), media_type="text/plain; version=0.0.4")
+
+
+@app.get("/mcp", tags=["标准 MCP 协议服务"])
+async def mcp_server_discovery():
+    """标准 MCP（Model Context Protocol）Streamable HTTP 端点元信息与工具清单。"""
+    from app.mcp_server.ops_mcp import MCP_PROTOCOL_VERSION, MCP_SERVER_NAME, MCP_SERVER_VERSION, ops_mcp_server
+
+    return {
+        "protocol": "Model Context Protocol (JSON-RPC 2.0)",
+        "protocolVersion": MCP_PROTOCOL_VERSION,
+        "serverInfo": {"name": MCP_SERVER_NAME, "version": MCP_SERVER_VERSION},
+        "transports": {
+            "streamable_http_jsonrpc": "POST /mcp",
+            "stdio": "python -m app.mcp_server.server --transport stdio",
+        },
+        "tools": ops_mcp_server.list_tools(),
+    }
+
+
+@app.post("/mcp", tags=["标准 MCP 协议服务"])
+async def mcp_jsonrpc_endpoint(request: Request):
+    """标准 MCP JSON-RPC 2.0 协议入口（支持 initialize / ping / tools/list / tools/call）。"""
+    from app.mcp_server.ops_mcp import ops_mcp_server
+
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse(
+            status_code=400,
+            content={"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}},
+        )
+
+    async with database.AsyncSessionLocal() as db:
+        if isinstance(body, list):
+            results = [await ops_mcp_server.handle_jsonrpc(db, item) for item in body if isinstance(item, dict)]
+            return JSONResponse(content=results)
+        result = await ops_mcp_server.handle_jsonrpc(db, body if isinstance(body, dict) else {})
+        return JSONResponse(content=result)

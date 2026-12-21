@@ -328,12 +328,50 @@ def test_langgraph_agent_interrupt_confirm_replan_and_rag(client: TestClient):
     search = client.get("/api/v1/ai/knowledge/search?query=冷却液压力", headers=h_admin).json()
     assert len(search["hits"]) >= 1
 
-    # MCP tool catalog & invoke
+    # MCP tool catalog & invoke (REST + standard JSON-RPC 2.0 POST /mcp)
     mcp_tools = client.get("/api/v1/ai/mcp/tools", headers=h_admin).json()["tools"]
-    assert len(mcp_tools) >= 5
+    assert len(mcp_tools) == 5
     mcp_call = client.post("/api/v1/ai/mcp/call?tool_name=get_power_market_tariff", headers=h_admin, json={"region": "上海市"})
     assert mcp_call.status_code == 200
     assert "periods" in mcp_call.json()["result"]
+    assert "current_tier" in mcp_call.json()["result"]
+
+    # Standard MCP JSON-RPC 2.0 protocol checks: initialize -> tools/list -> tools/call
+    rpc_init = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "pytest", "version": "1.0"}}})
+    assert rpc_init.status_code == 200
+    assert rpc_init.json()["result"]["serverInfo"]["name"] == "charging-ops-platform-mcp"
+
+    rpc_list = client.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+    assert rpc_list.status_code == 200
+    rpc_tool_names = {t["name"] for t in rpc_list.json()["result"]["tools"]}
+    assert rpc_tool_names == {
+        "get_energy_storage_realtime",
+        "get_power_market_tariff",
+        "get_weather_advisory",
+        "get_station_equipment_health",
+        "plan_station_route",
+    }
+
+    rpc_health = client.post("/mcp", json={"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "get_station_equipment_health", "arguments": {}}})
+    assert rpc_health.status_code == 200
+    assert rpc_health.json()["result"]["structuredContent"]["data_source"] == "database_live"
+
+    rpc_weather = client.post("/mcp", json={"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "get_weather_advisory", "arguments": {"region": "上海市"}}})
+    assert rpc_weather.status_code == 200
+    assert "temperature_c" in rpc_weather.json()["result"]["structuredContent"]
+
+    stations_resp = client.get("/api/v1/faults/cascade", headers=h_admin).json()["stations"]
+    first_st_id = stations_resp[0]["id"]
+    rpc_route = client.post("/mcp", json={"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "plan_station_route", "arguments": {"station_id": first_st_id}}})
+    assert rpc_route.status_code == 200
+    assert "estimated_road_km" in rpc_route.json()["result"]["structuredContent"]
+    assert "route_summary" in rpc_route.json()["result"]["structuredContent"]
+
+    # Official mcp SDK MCPServer registration check
+    from app.mcp_server.ops_mcp import create_standard_mcp_server
+
+    std_mcp = create_standard_mcp_server()
+    assert std_mcp is not None
 
     # WebSocket live progress channel
     with client.websocket_connect(f"/api/v1/ws/agent/tasks/{task_id}") as ws:
@@ -475,3 +513,84 @@ def test_strict_permissions_one_click_dispatch_leaves_and_panorama(client: TestC
         client.post(f"/api/v1/ai/agent/tasks/{ai_p['task_id']}/confirm", headers=h_admin, json={"approved": True, "plan_id": "A"})
     wb_after = client.get("/api/v1/dashboard/workbench", headers=h_admin).json()
     assert not any(a["id"] == "adv_semi_monthly" for a in wb_after["advisories"])
+
+
+def test_copilot_multi_turn_route_feishu_and_kb_exams(client: TestClient):
+    h_admin = _login(client, "admin")
+    h_staff = _login(client, "staff01")
+
+    # 1. Multi-turn Copilot for 李明(staff01): performance -> multi-stop route -> Feishu work report -> practice quiz
+    r1 = client.post("/api/v1/ai/copilot/chat", headers=h_staff, json={"message": "我这个月业绩和排名怎么样？", "channel": "h5"})
+    assert r1.status_code == 200, r1.text
+    sid = r1.json()["session_id"]
+    assert any(t["tool"] == "query_my_performance" for t in r1.json()["tool_traces"])
+
+    r2 = client.post(
+        "/api/v1/ai/copilot/chat",
+        headers=h_staff,
+        json={"session_id": sid, "message": "帮我规划去张江、虹桥、嘉定的最优路线顺序", "channel": "h5"},
+    )
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["session_id"] == sid
+    route_cards = [c for c in r2.json()["action_cards"] if c["type"] == "multi_stop_route"]
+    assert len(route_cards) == 1 and len(route_cards[0]["legs"]) == 3
+
+    r3 = client.post(
+        "/api/v1/ai/copilot/chat",
+        headers=h_staff,
+        json={"session_id": sid, "message": "帮我写一份今天工作日报推到飞书", "channel": "h5"},
+    )
+    assert r3.status_code == 200, r3.text
+    feishu_cards = [c for c in r3.json()["action_cards"] if c["type"] == "push_feishu_report"]
+    assert len(feishu_cards) == 1 and len(feishu_cards[0]["report_content"]) > 30
+
+    r4 = client.post(
+        "/api/v1/ai/copilot/chat",
+        headers=h_staff,
+        json={"session_id": sid, "message": "出3道知识库模拟考核题测测我", "channel": "h5"},
+    )
+    assert r4.status_code == 200, r4.text
+    quiz_cards = [c for c in r4.json()["action_cards"] if c["type"] == "practice_quiz"]
+    assert len(quiz_cards) == 1 and len(quiz_cards[0]["questions"]) == 3
+
+    # Verify persistent multi-turn history saved in DB (4 user + 4 assistant = 8 messages)
+    hist = client.get(f"/api/v1/ai/copilot/sessions/{sid}", headers=h_staff).json()
+    assert len(hist["messages"]) == 8
+
+    # Personal Feishu binding check
+    fb = client.get("/api/v1/ai/copilot/feishu-binding", headers=h_staff)
+    assert fb.status_code == 200
+    assert fb.json()["username"] == "staff01"
+
+    # Admin Copilot global risk & workload query
+    ra = client.post("/api/v1/ai/copilot/chat", headers=h_admin, json={"message": "总结今天全平台最紧急的风险和逾期单", "channel": "admin"})
+    assert ra.status_code == 200
+    assert any(t["tool"] == "query_platform_overview" for t in ra.json()["tool_traces"])
+
+    # 2. RAG Knowledge-Base Employee Exam: staff forbidden from issuing -> admin issues -> staff submits -> AI grades -> admin views
+    assert client.post("/api/v1/exams/generate-and-assign", headers=h_staff, json={"title": "越权考核"}).status_code == 403
+
+    issued = client.post(
+        "/api/v1/exams/generate-and-assign",
+        headers=h_admin,
+        json={"title": "直流桩过温与特巡专项考核", "category": "全部知识库", "question_count": 4, "pass_score": 80},
+    )
+    assert issued.status_code == 200, issued.text
+    assert issued.json()["question_count"] == 4
+    assert issued.json()["assigned_count"] >= 10
+
+    my_exams = client.get("/api/v1/exams/my", headers=h_staff).json()
+    assert my_exams["pending_count"] >= 1
+    target_ex = my_exams["items"][0]
+    assert all("answer" not in q for q in target_ex["questions"])  # Answers hidden before submission!
+
+    answers = {}
+    for q in target_ex["questions"]:
+        answers[q["id"]] = "B" if q["q_type"] == "single" else "先断电挂牌验电，清理防尘滤网和风道检查风机转速，满载复测模块温度低于78℃后拍照留档。"
+    graded = client.post(f"/api/v1/exams/{target_ex['id']}/submit", headers=h_staff, json={"answers": answers})
+    assert graded.status_code == 200, graded.text
+    assert graded.json()["score"] >= 60
+    assert len(graded.json()["grading_detail"]) == 4
+
+    ov = client.get("/api/v1/exams/admin/overview", headers=h_admin).json()
+    assert ov["kpis"]["completed_count"] >= 1 and ov["kpis"]["avg_score"] is not None

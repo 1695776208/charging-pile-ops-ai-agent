@@ -114,6 +114,7 @@
         <router-view />
       </a-layout-content>
     </a-layout>
+    <AdminCopilotDrawer />
   </a-layout>
 </template>
 
@@ -134,6 +135,7 @@ import {
   WarningOutlined,
 } from '@ant-design/icons-vue'
 import { useAuthStore } from '../stores/auth'
+import AdminCopilotDrawer from '../components/AdminCopilotDrawer.vue'
 
 const route = useRoute()
 const router = useRouter()

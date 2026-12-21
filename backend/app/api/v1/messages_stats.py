@@ -398,17 +398,26 @@ async def _build_smart_advisories(db: AsyncSession, orders: list[WorkOrder]) -> 
         for o in orders
     )
 
-    # 1. 高温 / 寒潮 / 用电高峰期自动特巡预警（确认派发特巡后自动消退）
+    # 1. 高温 / 寒潮 / 用电高峰期自动特巡预警（通过标准 MCP 天气工具实时获取高德/Open-Meteo气象）
     if auto_special and (unassigned_special is not None or not ai_dispatched_special_today):
-        weather = integration_service.get_weather_advisory("上海市")
+        from app.mcp_server.ops_mcp import ops_mcp_server
+
+        weather = await ops_mcp_server.call_tool(
+            db,
+            "get_weather_advisory",
+            {"region": "上海市", "high_temp_c": high_temp_c, "low_temp_c": low_temp_c},
+        )
         high_risk_stations = [s for s in sh_stations if s.terrain_type in ("高速服务区", "城区平地")][:3]
+        src_badge = "高德实时气象" if weather.get("data_source") == "amap_weather_live" else (
+            "Open-Meteo实时气象" if weather.get("data_source") == "open_meteo_live" else "气象监测"
+        )
         advisories.append(
             {
                 "id": "adv_special_patrol",
                 "level": "warning",
                 "tag": "高温/寒潮与高峰特巡预警",
                 "title": (
-                    f"气象与负荷监测：{weather['condition']}({weather['temperature_c']}℃，触发阈值 ≥{high_temp_c}℃高温 / ≤{low_temp_c}℃寒潮)"
+                    f"{src_badge}：{weather['region']} {weather['condition']} {weather['temperature_c']}℃（触发阈值 ≥{high_temp_c}℃高温 / ≤{low_temp_c}℃寒潮）"
                     f" 叠加 ≥{peak_pct}% 充电高峰，建议对重点高速与超充站安排【专项特巡】"
                 ),
                 "action_label": "去一键派发特巡",

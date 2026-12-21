@@ -10,6 +10,9 @@
       <a-tab-pane key="kb" tab="📚 运维知识库手册">
         <KnowledgeView embedded />
       </a-tab-pane>
+      <a-tab-pane key="exams" tab="📝 员工技能考核">
+        <ExamsManageView />
+      </a-tab-pane>
       <a-tab-pane key="rules" tab="⚙️ 周期巡检与预警规则">
         <SystemMonitorView embedded section="rules" />
       </a-tab-pane>
@@ -28,6 +31,7 @@ import { useRoute } from 'vue-router'
 import RolesUsersView from './RolesUsersView.vue'
 import InspectionTemplatesView from './InspectionTemplatesView.vue'
 import KnowledgeView from './KnowledgeView.vue'
+import ExamsManageView from './ExamsManageView.vue'
 import SystemMonitorView from './SystemMonitorView.vue'
 
 const route = useRoute()

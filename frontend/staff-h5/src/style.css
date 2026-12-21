@@ -340,3 +340,30 @@ body {
   100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
 }
 .leaflet-control-attribution { font-size: 9px !important; opacity: 0.7; }
+.fab-ai {
+  position: fixed;
+  right: max(14px, calc(50% - 206px));
+  bottom: 78px;
+  z-index: 650;
+  border: none;
+  border-radius: 99px;
+  padding: 10px 15px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  box-shadow: 0 8px 22px rgba(37, 99, 235, 0.38);
+  cursor: pointer;
+}
+.copilot-modal {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 440px;
+  z-index: 900;
+  background: #f1f5f9;
+  box-shadow: 0 0 36px rgba(15, 23, 42, 0.28);
+}

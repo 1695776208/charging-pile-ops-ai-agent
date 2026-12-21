@@ -144,6 +144,61 @@ class LLMGateway:
             "fallback_reason": last_err,
         }
 
+    async def chat_with_tools(
+        self,
+        *,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        temperature: Optional[float] = None,
+    ) -> Optional[dict[str, Any]]:
+        """OpenAI-compatible native Function Calling (DeepSeek primary -> Zhipu GLM failover).
+
+        Returns dict with keys: content, tool_calls, provider, model, or None when live LLM disabled/unavailable.
+        """
+        settings = get_settings()
+        chain = self._provider_chain()
+        if not chain:
+            return None
+
+        from openai import AsyncOpenAI
+
+        for provider in chain:
+            try:
+                client = AsyncOpenAI(
+                    api_key=provider["api_key"],
+                    base_url=provider["base_url"],
+                    timeout=settings.LLM_TIMEOUT_SECONDS,
+                    max_retries=1,
+                )
+                resp = await client.chat.completions.create(
+                    model=provider["model"],
+                    messages=messages,
+                    tools=tools if tools else None,
+                    tool_choice="auto" if tools else None,
+                    temperature=temperature if temperature is not None else 0.25,
+                )
+                msg = resp.choices[0].message
+                tcalls = []
+                for tc in msg.tool_calls or []:
+                    tcalls.append(
+                        {
+                            "id": tc.id,
+                            "name": tc.function.name,
+                            "arguments": tc.function.arguments or "{}",
+                        }
+                    )
+                metrics_registry.inc_agent_event(f"llm_toolchat_success_{provider['name']}")
+                return {
+                    "content": (msg.content or "").strip(),
+                    "tool_calls": tcalls,
+                    "provider": provider["name"],
+                    "model": provider["model"],
+                }
+            except Exception as exc:
+                metrics_registry.inc_agent_event(f"llm_toolchat_error_{provider['name']}")
+                continue
+        return None
+
     def configured_providers(self) -> dict[str, Any]:
         settings = get_settings()
         return {

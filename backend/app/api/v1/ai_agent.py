@@ -829,3 +829,188 @@ async def submit_ai_feedback(
     )
     await db.commit()
     return {"id": fb.id, "rating": fb.rating, "status": "recorded"}
+
+
+# ============================================================
+# 5.6 多轮 ReAct Copilot 对话 & 员工个人飞书汇报绑定推送
+# ============================================================
+from pydantic import BaseModel as _CopilotBaseModel  # noqa: E402
+from app.agents.copilot_agent import (  # noqa: E402
+    copilot_agent,
+    get_user_feishu_binding,
+    save_user_feishu_binding,
+)
+from app.models.entities import AIChatMessage, AIChatSession  # noqa: E402
+from app.services.notification_service import notification_service  # noqa: E402
+
+
+class CopilotChatRequest(_CopilotBaseModel):
+    message: str
+    session_id: Optional[str] = None
+    channel: str = "h5"
+    origin_lat: Optional[float] = None
+    origin_lng: Optional[float] = None
+
+
+class FeishuBindingUpdateRequest(_CopilotBaseModel):
+    mode: str = "webhook"  # webhook | dm
+    webhook_url: str = ""
+    webhook_secret: str = ""
+    open_id: str = ""
+    alias: str = ""
+
+
+class FeishuPersonalPushRequest(_CopilotBaseModel):
+    title: str
+    content: str
+    header_color: str = "blue"
+
+
+@router.post("/ai/copilot/chat")
+async def copilot_chat(
+    req: CopilotChatRequest,
+    current_user: CurrentUserContext = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """多轮记忆 + RBAC 隔离 + ReAct Tool-Calling 智能运维 Copilot 对话接口。"""
+    if not (req.message or "").strip():
+        raise HTTPException(status_code=400, detail="请输入对话内容")
+    return await copilot_agent.chat(
+        db,
+        user=current_user,
+        message_text=req.message,
+        session_id=req.session_id,
+        channel=req.channel,
+        origin_lat=req.origin_lat,
+        origin_lng=req.origin_lng,
+    )
+
+
+@router.get("/ai/copilot/sessions")
+async def list_copilot_sessions(
+    channel: Optional[str] = Query(default=None),
+    current_user: CurrentUserContext = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(AIChatSession).where(AIChatSession.user_id == current_user.id)
+    if channel:
+        stmt = stmt.where(AIChatSession.channel == channel)
+    rows = (await db.execute(stmt.order_by(desc(AIChatSession.updated_at)).limit(20))).scalars().all()
+    return {
+        "items": [
+            {
+                "id": s.id,
+                "title": s.title,
+                "channel": s.channel,
+                "updated_at": s.updated_at.isoformat() if s.updated_at else None,
+            }
+            for s in rows
+        ]
+    }
+
+
+@router.get("/ai/copilot/sessions/{session_id}")
+async def get_copilot_session_messages(
+    session_id: str,
+    current_user: CurrentUserContext = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    sess = (
+        await db.execute(
+            select(AIChatSession).where(AIChatSession.id == session_id, AIChatSession.user_id == current_user.id)
+        )
+    ).scalar_one_or_none()
+    if not sess:
+        raise HTTPException(status_code=404, detail="会话不存在")
+    msgs = (
+        await db.execute(
+            select(AIChatMessage).where(AIChatMessage.session_id == sess.id).order_by(AIChatMessage.created_at)
+        )
+    ).scalars().all()
+    return {
+        "session_id": sess.id,
+        "title": sess.title,
+        "messages": [
+            {
+                "id": m.id,
+                "role": m.role,
+                "content": m.content,
+                "tool_traces": m.tool_traces or [],
+                "action_cards": m.action_cards or [],
+                "follow_ups": m.follow_ups or [],
+                "model_used": m.model_used,
+                "created_at": m.created_at.isoformat() if m.created_at else None,
+            }
+            for m in msgs
+        ],
+    }
+
+
+@router.delete("/ai/copilot/sessions/{session_id}")
+async def delete_copilot_session(
+    session_id: str,
+    current_user: CurrentUserContext = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    sess = (
+        await db.execute(
+            select(AIChatSession).where(AIChatSession.id == session_id, AIChatSession.user_id == current_user.id)
+        )
+    ).scalar_one_or_none()
+    if not sess:
+        return {"deleted": False}
+    msgs = (await db.execute(select(AIChatMessage).where(AIChatMessage.session_id == sess.id))).scalars().all()
+    for m in msgs:
+        await db.delete(m)
+    await db.delete(sess)
+    await db.commit()
+    return {"deleted": True}
+
+
+@router.get("/ai/copilot/feishu-binding")
+async def get_my_feishu_binding(
+    current_user: CurrentUserContext = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await get_user_feishu_binding(db, current_user)
+
+
+@router.put("/ai/copilot/feishu-binding")
+async def update_my_feishu_binding(
+    req: FeishuBindingUpdateRequest,
+    current_user: CurrentUserContext = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await save_user_feishu_binding(
+        db,
+        current_user,
+        mode=req.mode,
+        webhook_url=req.webhook_url,
+        webhook_secret=req.webhook_secret,
+        open_id=req.open_id,
+        alias=req.alias,
+    )
+
+
+@router.post("/ai/copilot/feishu-push")
+async def push_personal_feishu_report(
+    req: FeishuPersonalPushRequest,
+    current_user: CurrentUserContext = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """将 Copilot 生成的个人工作汇报一键推送到员工绑定的个人飞书（Webhook 卡片 / 企业应用 open_id 单聊）。"""
+    binding = await get_user_feishu_binding(db, current_user)
+    res = await notification_service.send_feishu_personal(
+        db,
+        user_id=current_user.id,
+        user_name=current_user.real_name,
+        title=req.title,
+        content=req.content,
+        mode=binding["mode"],
+        webhook_url=binding["webhook_url"],
+        webhook_secret=binding["webhook_secret"],
+        open_id=binding["open_id"],
+        header_color=req.header_color,
+    )
+    await db.commit()
+    return {"binding": {"alias": binding["alias"], "mode": binding["mode"]}, **res}

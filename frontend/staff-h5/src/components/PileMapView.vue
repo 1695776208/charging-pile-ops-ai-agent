@@ -63,6 +63,11 @@
 
       <div class="pd-addr">📍 {{ selectedPile.station_name }} · {{ selectedPile.station_address }}</div>
 
+      <div v-if="routeInfo" class="pd-route-bar">
+        🚗 {{ routeInfo.route_summary || `驾车约 ${routeInfo.estimated_road_km} km / ${routeInfo.estimated_drive_minutes} 分钟` }}
+        <span v-if="routeInfo.data_source === 'amap_driving_live'" class="route-live-tag">高德实时</span>
+      </div>
+
       <div class="pd-specs">
         <span class="spec-pill">{{ selectedPile.pile_type }}</span>
         <span class="spec-pill">⚡ {{ selectedPile.power_kw }} kW</span>
@@ -137,6 +142,8 @@ const stationSheetOpen = ref(false)
 const piles = ref([])
 const stations = ref([])
 const selectedPile = ref(null)
+const routeInfo = ref(null)
+const myCoords = ref(null)
 
 const STATUS_COLOR = {
   online: '#16a34a',
@@ -304,6 +311,7 @@ function locateMe() {
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       const { latitude, longitude } = pos.coords
+      myCoords.value = { lat: latitude, lng: longitude }
       if (meMarker && map) map.removeLayer(meMarker)
       meMarker = L.circleMarker([latitude, longitude], {
         radius: 8,
@@ -322,10 +330,26 @@ function locateMe() {
   )
 }
 
+async function fetchRoutePreview(pile) {
+  routeInfo.value = null
+  if (!pile || !pile.station_id) return
+  try {
+    const params = myCoords.value ? { origin_lat: myCoords.value.lat, origin_lng: myCoords.value.lng } : {}
+    const { data } = await api.get(`/integrations/navigation/${pile.station_id}`, { params })
+    if (selectedPile.value && selectedPile.value.id === pile.id) {
+      routeInfo.value = data
+    }
+  } catch {
+    // ignore preview errors
+  }
+}
+
 async function navigateToPile(pile) {
   try {
-    const { data } = await api.get(`/integrations/navigation/${pile.station_id}`)
-    emit('notify', `已调起高德导航：${data.station_name}（预计 ${data.estimated_road_km} km / ${data.estimated_drive_minutes} 分钟）`)
+    const params = myCoords.value ? { origin_lat: myCoords.value.lat, origin_lng: myCoords.value.lng } : {}
+    const { data } = await api.get(`/integrations/navigation/${pile.station_id}`, { params })
+    routeInfo.value = data
+    emit('notify', `高德路线规划：${data.route_summary || `${data.estimated_road_km} km / ${data.estimated_drive_minutes} 分钟`}`)
     window.open(data.amap_nav_url, '_blank')
   } catch {
     window.open(`https://uri.amap.com/marker?position=${pile.longitude},${pile.latitude}&name=${encodeURIComponent(pile.pile_name)}`, '_blank')
@@ -357,6 +381,11 @@ function focusByPileId(pid) {
   selectedPile.value = found
   map?.flyTo([Number(found.latitude), Number(found.longitude)], 17, { duration: 0.5 })
 }
+
+watch(() => selectedPile.value, (val) => {
+  if (val) fetchRoutePreview(val)
+  else routeInfo.value = null
+})
 
 watch(() => props.focusPileId, (val) => {
   if (val && piles.value.length) focusByPileId(val)
@@ -513,7 +542,30 @@ onUnmounted(() => {
 }
 .pd-title { font-size: 15px; font-weight: 700; color: #0f172a; }
 .pd-sub { font-size: 11.5px; color: #64748b; margin-top: 2px; }
-.pd-addr { font-size: 12px; color: #475569; margin: 6px 0 8px; }
+.pd-addr { font-size: 12px; color: #475569; margin: 6px 0 6px; }
+.pd-route-bar {
+  font-size: 11.5px;
+  color: #0369a1;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-radius: 8px;
+  padding: 5px 9px;
+  margin-bottom: 8px;
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.route-live-tag {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: #0284c7;
+  padding: 1px 6px;
+  border-radius: 99px;
+}
 .pd-specs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .spec-pill {
   font-size: 11px;

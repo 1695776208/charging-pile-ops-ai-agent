@@ -18,8 +18,9 @@ backend/data/uploads/inspection/
 backend/data/uploads/fault/
 backend/data/uploads/knowledge/
 
-# Raw unedited screen recordings
+# Raw unedited screen recordings & voice cloning temp
 video/
+voice_clone/
 
 # Node & Frontend builds
 node_modules/
