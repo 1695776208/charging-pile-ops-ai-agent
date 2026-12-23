@@ -68,7 +68,11 @@ async def lifespan(_app: FastAPI):
     await init_db()
     async with database.AsyncSessionLocal() as db:
         await seed_initial_data(db)
+    from app.agents.llm_client import llm_gateway
+
+    llm_gateway.warmup()
     yield
+    await llm_gateway.aclose()
 
 
 settings = get_settings()

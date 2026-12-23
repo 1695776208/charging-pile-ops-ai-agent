@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import time
@@ -7,6 +8,18 @@ from typing import Any, Optional
 
 from app.core.config import get_settings
 from app.core.observability import metrics_registry
+
+# 启动期预加载，避免首个用户请求触发懒加载导致 20s+ 冷启动抖动
+try:
+    from langchain_core.messages import HumanMessage, SystemMessage
+    from langchain_openai import ChatOpenAI
+except Exception:  # pragma: no cover - 可选依赖兜底
+    HumanMessage = SystemMessage = ChatOpenAI = None  # type: ignore[assignment]
+
+try:
+    from openai import AsyncOpenAI
+except Exception:  # pragma: no cover - 可选依赖兜底
+    AsyncOpenAI = None  # type: ignore[assignment]
 
 
 def clean_plain_text(text: str, max_len: int = 1200) -> str:
@@ -27,11 +40,85 @@ def clean_plain_text(text: str, max_len: int = 1200) -> str:
 
 
 class LLMGateway:
-    """Dual-engine live LLM adapter:
+    """Dual-engine live LLM adapter with client singleton cache (HTTP Keep-Alive pool):
     1) Primary: DeepSeek API (deepseek-chat)
     2) Automatic Failover: Zhipu GLM API (glm-4-flash / OpenAI-compatible endpoint)
     3) Offline/Timeout Protection: Structured deterministic fallback (Section 4.1 & 11)
     """
+
+    def __init__(self) -> None:
+        self._chat_clients: dict[tuple[Any, ...], Any] = {}
+        self._openai_clients: dict[tuple[Any, ...], Any] = {}
+
+    @staticmethod
+    def _key_fingerprint(api_key: str) -> str:
+        return hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:12]
+
+    def _get_chat_client(self, provider: dict[str, str], temperature: float, timeout: int) -> Any:
+        if ChatOpenAI is None:
+            raise RuntimeError("langchain_openai is not installed")
+        key = (
+            provider["name"],
+            provider["base_url"],
+            provider["model"],
+            self._key_fingerprint(provider["api_key"]),
+            round(float(temperature), 2),
+            int(timeout),
+        )
+        client = self._chat_clients.get(key)
+        if client is None:
+            client = ChatOpenAI(
+                model=provider["model"],
+                api_key=provider["api_key"],
+                base_url=provider["base_url"],
+                temperature=temperature,
+                timeout=timeout,
+                max_retries=1,
+            )
+            self._chat_clients[key] = client
+        return client
+
+    def _get_openai_client(self, provider: dict[str, str], timeout: int) -> Any:
+        if AsyncOpenAI is None:
+            raise RuntimeError("openai is not installed")
+        key = (
+            provider["name"],
+            provider["base_url"],
+            self._key_fingerprint(provider["api_key"]),
+            int(timeout),
+        )
+        client = self._openai_clients.get(key)
+        if client is None:
+            client = AsyncOpenAI(
+                api_key=provider["api_key"],
+                base_url=provider["base_url"],
+                timeout=timeout,
+                max_retries=1,
+            )
+            self._openai_clients[key] = client
+        return client
+
+    def warmup(self) -> None:
+        """启动时预构建客户端单例（不消耗 Token），消除首调懒加载冷启动。"""
+        settings = get_settings()
+        for provider in self._provider_chain():
+            try:
+                if ChatOpenAI is not None:
+                    self._get_chat_client(provider, settings.LLM_TEMPERATURE, settings.LLM_TIMEOUT_SECONDS)
+                if AsyncOpenAI is not None:
+                    self._get_openai_client(provider, settings.LLM_TIMEOUT_SECONDS)
+            except Exception:
+                pass
+
+    async def aclose(self) -> None:
+        """服务关闭时优雅释放复用中的异步 HTTP 连接池。"""
+        for client in self._openai_clients.values():
+            try:
+                await client.close()
+            except Exception:
+                pass
+        self._openai_clients.clear()
+        self._chat_clients.clear()
 
     def _provider_chain(self) -> list[dict[str, str]]:
         settings = get_settings()
@@ -92,17 +179,8 @@ class LLMGateway:
         last_err: Optional[str] = None
         for provider in chain:
             try:
-                from langchain_core.messages import HumanMessage, SystemMessage
-                from langchain_openai import ChatOpenAI
-
-                llm = ChatOpenAI(
-                    model=provider["model"],
-                    api_key=provider["api_key"],
-                    base_url=provider["base_url"],
-                    temperature=temperature if temperature is not None else settings.LLM_TEMPERATURE,
-                    timeout=settings.LLM_TIMEOUT_SECONDS,
-                    max_retries=1,
-                )
+                temp = temperature if temperature is not None else settings.LLM_TEMPERATURE
+                llm = self._get_chat_client(provider, temp, settings.LLM_TIMEOUT_SECONDS)
                 resp = await llm.ainvoke(
                     [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]
                 )
@@ -160,16 +238,9 @@ class LLMGateway:
         if not chain:
             return None
 
-        from openai import AsyncOpenAI
-
         for provider in chain:
             try:
-                client = AsyncOpenAI(
-                    api_key=provider["api_key"],
-                    base_url=provider["base_url"],
-                    timeout=settings.LLM_TIMEOUT_SECONDS,
-                    max_retries=1,
-                )
+                client = self._get_openai_client(provider, settings.LLM_TIMEOUT_SECONDS)
                 resp = await client.chat.completions.create(
                     model=provider["model"],
                     messages=messages,

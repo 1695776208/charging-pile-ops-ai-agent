@@ -51,11 +51,20 @@ class Settings(BaseSettings):
     MINIO_BUCKET: str = "charging-ops"
     MINIO_SECURE: bool = False
 
-    # Vector Store & Embedding (智谱 embedding-3 / Milvus)
+    # Vector Store & Embedding (默认 local 关键词零依赖；配 milvus + 云端 bge-m3 后自动切混合向量检索)
     VECTOR_STORE_BACKEND: str = "local"
     MILVUS_URI: str = "http://localhost:19530"
+    MILVUS_TOKEN: str = ""
     MILVUS_COLLECTION: str = "charging_ops_kb"
-    EMBEDDING_MODEL: str = "embedding-3"
+    EMBEDDING_MODEL: str = "BAAI/bge-m3"
+    EMBEDDING_PROVIDER: str = "auto"
+    EMBEDDING_API_BASE: str = "https://api.siliconflow.cn/v1"
+    EMBEDDING_API_KEY: str = ""
+    EMBEDDING_API_MODEL: str = "BAAI/bge-m3"
+    EMBEDDING_API_TIMEOUT: float = 15.0
+    EMBEDDING_DIM: int = 1024
+    RAG_VECTOR_WEIGHT: float = 0.72
+    RAG_LEXICAL_WEIGHT: float = 0.28
 
     # LLM 主备双引擎配置 (主引擎: DeepSeek; 备用引擎: 智谱 GLM)
     LLM_PROVIDER: str = "deepseek"

@@ -58,9 +58,9 @@ adapters/   → 关系型数据库（PostgreSQL / SQLite）· Redis · Milvus ·
 | :--- | :--- |
 | **前端双端** | PC 管理后台：Vue 3 + TypeScript + Ant Design Vue + ECharts；员工端 H5：Vue 3 + Leaflet（高德路网/卫星地图）；微信小程序原生工程 |
 | **后端服务** | Python + FastAPI + WebSocket + Celery + Prometheus + Grafana |
-| **AI Agent 引擎** | LangChain / LangGraph 二次开发多 Agent 编排 + OR-Tools 混合求解器 + RAG 知识库 + MCP 工具层 |
-| **大模型双引擎** | 主引擎 **DeepSeek** + 备用自动故障切换 **智谱 GLM**（支持 `.env` 一键切换） |
-| **存储与基础设施** | 关系型数据库（生产 PostgreSQL 15+ / 本地零配置 SQLite）+ Redis + Milvus 向量库 + MinIO + Docker Compose / K8s |
+| **AI Agent 引擎** | LangChain / LangGraph 二次开发多 Agent 编排 + OR-Tools 混合求解器 + 权限过滤混合 RAG + MCP 工具层 + LangSmith 追踪 |
+| **大模型双引擎** | 主引擎 **DeepSeek** + 备用自动故障切换 **智谱 GLM**（支持客户端单例长连接池复用与启动预热） |
+| **存储与基础设施** | 关系型数据库（生产 PostgreSQL 15+ / 轻量 SQLite）+ Redis + Zilliz Cloud / Milvus（`BAAI/bge-m3` 1024 维 + 关键词混合降级）+ Docker Compose（支持 2C2G 2 容器精简部署） |
 
 ---
 
@@ -102,7 +102,7 @@ adapters/   → 关系型数据库（PostgreSQL / SQLite）· Redis · Milvus ·
 │   │   ├── core/                # 配置、异步数据库、JWT/RBAC 四级权限、缓存限流、种子数据
 │   │   ├── mcp_server/          # 官方 MCP SDK 标准工具服务（stdio + HTTP JSON-RPC 2.0，5 大工具）
 │   │   ├── models/              # 33 张核心业务、多轮 AI 会话、技能考核与系统管理 ORM 模型
-│   │   ├── rag/                 # 多格式文档解析与权限过滤混合检索
+│   │   ├── rag/                 # 多格式文档解析、SiliconFlow bge-m3 + Zilliz Cloud 权限预过滤混合检索（支持关键词兜底）
 │   │   ├── services/            # 工单拆单、故障核查、请假改派、Excel 导出、个人/群聊飞书卡片推送
 │   │   └── tasks/               # 定时巡检提醒与周期报告任务
 │   └── tests/                   # 端到端自动化测试与 AI 评测基准脚本
@@ -110,7 +110,7 @@ adapters/   → 关系型数据库（PostgreSQL / SQLite）· Redis · Milvus ·
 │   ├── admin-web/               # PC 平台总控管理后台（端口 15173，含全局悬浮 Copilot 与考核管理）
 │   ├── staff-h5/                # 一线运维员手机端 H5（端口 15174，含高德地图、AI Copilot 与在线考核）
 │   └── miniprogram/             # 原生微信小程序工程
-├── deploy/                      # Docker Compose / Kubernetes / Nginx / Prometheus / PostgreSQL DDL
+├── deploy/                      # 生产全栈 deploy/docker-compose.yml & 2C2G 两容器精简 deploy/docker-compose.lite.yml
 ├── docs/                        # 需求、架构、规则、部署、运维、评测与测试报告全套文档
 ├── .env.example                 # 环境变量模板（含 DeepSeek / 智谱 GLM / 高德 / 飞书配置项）
 ├── 一键启动.bat / 一键停止.bat   # Windows 本地一键启动与停止脚本
@@ -157,6 +157,16 @@ npm run dev
 ```bash
 cp .env.example .env
 docker compose -f deploy/docker-compose.yml up -d --build
+```
+
+### 方式四：2 核 2G 轻量一键部署（仅 `backend + nginx` 2 个容器）
+
+适合学生机/轻量云服务器演示全套功能（使用 SQLite + 本地存储 + 云端 BGE-M3 / Zilliz Cloud / 大模型）：
+
+```bash
+cp .env.example .env  # 按需填入 LLM / 高德 / Zilliz / Embedding Key
+docker compose -f deploy/docker-compose.lite.yml up -d --build
+# 管理后台: http://服务器IP:18080   员工端 H5: http://服务器IP:18081
 ```
 
 ---

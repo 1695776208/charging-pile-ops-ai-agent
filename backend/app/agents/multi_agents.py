@@ -199,6 +199,9 @@ class FaultDiagnosisAgent:
             "history_fault_count": len(hist_faults),
             "diagnosis_text": clean_diag_text,
             "model_used": llm_res["model"],
+            "prompt_tokens": llm_res.get("prompt_tokens", 0),
+            "completion_tokens": llm_res.get("completion_tokens", 0),
+            "fallback_reason": llm_res.get("fallback_reason"),
         }
 
 
@@ -261,6 +264,9 @@ class InspectionReportAgent:
             "ocr_image_analysis": ocr_findings,
             "report_markdown": llm_res["text"],
             "model_used": llm_res["model"],
+            "prompt_tokens": llm_res.get("prompt_tokens", 0),
+            "completion_tokens": llm_res.get("completion_tokens", 0),
+            "fallback_reason": llm_res.get("fallback_reason"),
         }
 
 

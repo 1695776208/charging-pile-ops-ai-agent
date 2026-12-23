@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import math
 import re
 from collections import Counter
@@ -10,8 +11,13 @@ from typing import Any, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.security import CurrentUserContext, DATA_SCOPE_PLATFORM
 from app.models.entities import AIKnowledgeBase
+from app.rag import vector_store
+
+logger = logging.getLogger(__name__)
+settings = get_settings()
 
 
 def _tokenize_zh_en(text: str) -> list[str]:
@@ -134,9 +140,61 @@ def summarize_long_text(text: str, max_chars: int = 180) -> str:
 
 
 class RAGKnowledgeEngine:
-    """Permission-aware Hybrid RAG Engine (Section 4.7)."""
+    """Permission-aware Hybrid RAG Engine: Zilliz/Milvus BGE-M3 + zh/en bigram with automatic keyword fallback."""
 
-    async def search(
+    def _allowed(self, *, allowed_roles: list[str] | str | None, project_id: str | None, user: Optional[CurrentUserContext]) -> bool:
+        if not user or user.data_scope == DATA_SCOPE_PLATFORM:
+            return True
+        if isinstance(allowed_roles, str):
+            role_tokens = [r for r in allowed_roles.split(",") if r]
+        else:
+            role_tokens = list(allowed_roles or [])
+        if role_tokens and user.role_code not in role_tokens:
+            return False
+        if project_id and user.project_id and project_id != user.project_id:
+            return False
+        return True
+
+    async def sync_doc(self, doc: AIKnowledgeBase) -> bool:
+        """Upsert a single document's chunks into Milvus/Zilliz Cloud (non-fatal on cloud failure)."""
+        if not vector_store.is_enabled():
+            return False
+        try:
+            await vector_store.upsert_doc(doc)
+            return True
+        except Exception as exc:
+            logger.warning("RAG sync_doc failed for %s: %s", doc.doc_code, exc)
+            return False
+
+    async def delete_doc(self, doc_id: str) -> bool:
+        """Delete a document's vectors from Milvus/Zilliz Cloud (non-fatal on cloud failure)."""
+        if not vector_store.is_enabled():
+            return False
+        try:
+            await vector_store.delete_doc(doc_id)
+            return True
+        except Exception as exc:
+            logger.warning("RAG delete_doc failed for %s: %s", doc_id, exc)
+            return False
+
+    async def rebuild_index(self, db: AsyncSession) -> dict[str, Any]:
+        """Rebuild the entire Milvus/Zilliz Cloud collection from DB records."""
+        if not vector_store.is_enabled():
+            return {"ok": False, "reason": "vector_store_disabled", "docs": 0, "chunks": 0}
+        docs = (await db.execute(select(AIKnowledgeBase))).scalars().all()
+        chunks = await vector_store.rebuild_all(docs)
+        return {
+            "ok": True,
+            "collection": settings.MILVUS_COLLECTION,
+            "embedding_model": settings.EMBEDDING_API_MODEL,
+            "docs": len(docs),
+            "chunks": chunks,
+        }
+
+    async def vector_status(self) -> dict[str, Any]:
+        return await vector_store.status()
+
+    async def _keyword_search(
         self,
         db: AsyncSession,
         *,
@@ -144,22 +202,18 @@ class RAGKnowledgeEngine:
         user: Optional[CurrentUserContext] = None,
         category: Optional[str] = None,
         top_k: int = 4,
+        mode: str = "local_keyword",
     ) -> list[dict[str, Any]]:
         stmt = select(AIKnowledgeBase)
         if category:
             stmt = stmt.where(AIKnowledgeBase.category == category)
         docs = (await db.execute(stmt)).scalars().all()
 
-        # Permission filtering (department / project / role)
-        visible_docs = []
-        for d in docs:
-            if user and user.data_scope != DATA_SCOPE_PLATFORM:
-                allowed = d.allowed_roles or []
-                if allowed and user.role_code not in allowed:
-                    continue
-                if d.project_id and user.project_id and d.project_id != user.project_id:
-                    continue
-            visible_docs.append(d)
+        visible_docs = [
+            d
+            for d in docs
+            if self._allowed(allowed_roles=d.allowed_roles, project_id=d.project_id, user=user)
+        ]
 
         q_tokens = _tokenize_zh_en(query)
         scored_hits: list[dict[str, Any]] = []
@@ -184,6 +238,9 @@ class RAGKnowledgeEngine:
                     "category": d.category,
                     "version": d.version,
                     "score": best_score,
+                    "lexical_score": best_score,
+                    "vector_score": None,
+                    "retrieval_mode": mode,
                     "snippet": best_chunk[:400],
                     "summary": d.summary,
                 }
@@ -191,6 +248,75 @@ class RAGKnowledgeEngine:
 
         scored_hits.sort(key=lambda h: h["score"], reverse=True)
         return scored_hits[:top_k]
+
+    async def search(
+        self,
+        db: AsyncSession,
+        *,
+        query: str,
+        user: Optional[CurrentUserContext] = None,
+        category: Optional[str] = None,
+        top_k: int = 4,
+    ) -> list[dict[str, Any]]:
+        if vector_store.is_enabled():
+            try:
+                raw_hits = await vector_store.search(
+                    query,
+                    limit=max(top_k * 3, 12),
+                    category=category,
+                    user=user,
+                )
+                if raw_hits:
+                    q_tokens = _tokenize_zh_en(query)
+                    w_vec = float(settings.RAG_VECTOR_WEIGHT)
+                    w_lex = float(settings.RAG_LEXICAL_WEIGHT)
+                    best_by_doc: dict[str, dict[str, Any]] = {}
+                    for h in raw_hits:
+                        if not self._allowed(
+                            allowed_roles=h.get("allowed_roles"),
+                            project_id=h.get("project_id") or None,
+                            user=user,
+                        ):
+                            continue
+                        lex_score = _cosine_tf(
+                            q_tokens,
+                            _tokenize_zh_en(f"{h['title']} {h['category']} {h['text']}"),
+                        )
+                        vec_score = float(h.get("vector_score") or 0.0)
+                        hybrid = round(w_vec * vec_score + w_lex * lex_score, 4)
+                        if any(tok in h["title"].lower() for tok in q_tokens[:6]):
+                            hybrid = min(1.0, round(hybrid + 0.06, 4))
+                        candidate = {
+                            "id": h["id"],
+                            "doc_code": h["doc_code"],
+                            "title": h["title"],
+                            "category": h["category"],
+                            "version": h["version"],
+                            "score": hybrid,
+                            "vector_score": vec_score,
+                            "lexical_score": lex_score,
+                            "retrieval_mode": "milvus_hybrid",
+                            "snippet": h["text"][:400],
+                            "summary": h["summary"],
+                        }
+                        prev = best_by_doc.get(h["id"])
+                        if prev is None or candidate["score"] > prev["score"]:
+                            best_by_doc[h["id"]] = candidate
+                    ranked = sorted(best_by_doc.values(), key=lambda x: x["score"], reverse=True)
+                    return ranked[:top_k]
+            except Exception as exc:
+                logger.warning("RAG milvus_hybrid failed, falling back to local_keyword: %s", exc)
+                return await self._keyword_search(
+                    db, query=query, user=user, category=category, top_k=top_k, mode="local_keyword_fallback"
+                )
+            # Empty Milvus results (e.g. collection not indexed yet) -> fallback cleanly
+            return await self._keyword_search(
+                db, query=query, user=user, category=category, top_k=top_k, mode="local_keyword_fallback"
+            )
+
+        return await self._keyword_search(
+            db, query=query, user=user, category=category, top_k=top_k, mode="local_keyword"
+        )
 
 
 rag_engine = RAGKnowledgeEngine()

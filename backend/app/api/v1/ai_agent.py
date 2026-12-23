@@ -494,6 +494,10 @@ async def get_agent_task_status(
                 "agent_name": tr.agent_name,
                 "status": tr.status,
                 "duration_ms": tr.duration_ms,
+                "model_name": tr.model_name,
+                "prompt_tokens": tr.prompt_tokens,
+                "completion_tokens": tr.completion_tokens,
+                "error_msg": tr.error_msg,
                 "output_summary": tr.output_summary,
                 "created_at": tr.created_at.isoformat() if tr.created_at else None,
             }
@@ -638,7 +642,16 @@ async def create_knowledge_doc(
     )
     db.add(doc)
     await db.commit()
-    return {"id": doc.id, "doc_code": doc.doc_code, "title": doc.title, "summary": doc.summary, "chunk_count": len(doc.chunks_json)}
+    await db.refresh(doc)
+    vector_synced = await rag_engine.sync_doc(doc)
+    return {
+        "id": doc.id,
+        "doc_code": doc.doc_code,
+        "title": doc.title,
+        "summary": doc.summary,
+        "chunk_count": len(doc.chunks_json),
+        "vector_synced": vector_synced,
+    }
 
 
 @router.post("/ai/knowledge/upload")
@@ -672,6 +685,8 @@ async def upload_knowledge_file(
     )
     db.add(doc)
     await db.commit()
+    await db.refresh(doc)
+    vector_synced = await rag_engine.sync_doc(doc)
     return {
         "id": doc.id,
         "doc_code": doc.doc_code,
@@ -679,8 +694,32 @@ async def upload_knowledge_file(
         "file_type": doc.file_type,
         "summary": doc.summary,
         "chunk_count": len(doc.chunks_json),
+        "vector_synced": vector_synced,
         "extracted_preview": extracted[:300],
     }
+
+
+@router.get("/ai/knowledge/vector-status")
+async def get_knowledge_vector_status(_: CurrentUserContext = Depends(get_current_user)):
+    return await rag_engine.vector_status()
+
+
+@router.post("/ai/knowledge/rebuild-index")
+async def rebuild_knowledge_vector_index(
+    current_user: CurrentUserContext = Depends(require_platform_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    res = await rag_engine.rebuild_index(db)
+    await record_operation_log(
+        db,
+        log_type="operation",
+        module="knowledge",
+        action=f"重建向量索引 ({res.get('collection', '')}: {res.get('docs', 0)} docs / {res.get('chunks', 0)} chunks)",
+        operator_id=current_user.id,
+        operator_name=current_user.real_name,
+    )
+    await db.commit()
+    return res
 
 
 @router.get("/ai/knowledge/search")
@@ -737,6 +776,7 @@ async def delete_knowledge_doc(
         target_id=doc_id,
     )
     await db.commit()
+    await rag_engine.delete_doc(doc_id)
     return {"deleted": True, "id": doc_id}
 
 
@@ -758,6 +798,8 @@ async def summarize_knowledge_doc(
     )
     doc.summary = llm_res["text"]
     await db.commit()
+    await db.refresh(doc)
+    await rag_engine.sync_doc(doc)
     return {"id": doc.id, "title": doc.title, "summary": doc.summary}
 
 

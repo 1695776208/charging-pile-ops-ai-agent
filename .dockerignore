@@ -1,0 +1,12 @@
+.git
+.venv
+venv
+__pycache__
+*.pyc
+node_modules
+frontend/admin-web/dist
+frontend/staff-h5/dist
+backend/data/*.db
+backend/data/*.db-wal
+backend/data/*.db-shm
+.env

@@ -1,0 +1,40 @@
+# 2C2G 轻量一键部署：仅 2 个容器 (backend + nginx)
+# 使用SQLite + 本地存储 + 云端 BGE-M3 / Zilliz Cloud Milvus / DeepSeek & 智谱
+# 启动命令（项目根目录）：docker compose -f deploy/docker-compose.lite.yml up -d --build
+
+services:
+  backend:
+    build:
+      context: ../backend
+    container_name: charging_backend_lite
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      DATABASE_URL: sqlite+aiosqlite:////app/data/charging_ops.db
+      REDIS_URL: ""
+      STORAGE_TYPE: local
+      LOCAL_STORAGE_DIR: /app/data/uploads
+      REPORT_STORAGE_DIR: /app/data/reports
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+    volumes:
+      - ../backend/data:/app/data
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  nginx:
+    build:
+      context: ..
+      dockerfile: deploy/nginx/Dockerfile.lite
+    container_name: charging_nginx_lite
+    restart: unless-stopped
+    ports:
+      - "18080:80"   # 管理后台
+      - "18081:81"   # 员工端 H5
+    depends_on:
+      backend:
+        condition: service_healthy

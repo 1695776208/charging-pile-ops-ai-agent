@@ -103,6 +103,10 @@ async def _record_node_step(
     message: str,
     progress: int,
     duration_ms: int = 0,
+    model_name: str = "deterministic-solver",
+    prompt_tokens: int = 0,
+    completion_tokens: int = 0,
+    error_msg: Optional[str] = None,
     input_summary: Optional[dict] = None,
     output_summary: Optional[dict] = None,
     extra_task_updates: Optional[dict] = None,
@@ -127,8 +131,12 @@ async def _record_node_step(
                 agent_name=agent_name,
                 status=status,
                 duration_ms=duration_ms,
+                model_name=model_name or "deterministic-solver",
+                prompt_tokens=int(prompt_tokens or 0),
+                completion_tokens=int(completion_tokens or 0),
                 input_summary=input_summary or {},
                 output_summary=output_summary or {},
+                error_msg=error_msg,
             )
         )
         await db.commit()
@@ -449,6 +457,10 @@ async def task_scheduling(state: MaintenanceState) -> MaintenanceState:
     await _record_node_step(
         task_id, "task_scheduling", "task_scheduling", "running",
         f"排班与路线规划完成，综合推荐 {top.get('plan_name', '方案A')}", 58, ms,
+        model_name=llm_res.get("model") or "deterministic-solver",
+        prompt_tokens=llm_res.get("prompt_tokens", 0),
+        completion_tokens=llm_res.get("completion_tokens", 0),
+        error_msg=llm_res.get("fallback_reason"),
         output_summary={"recommended_plan_id": top.get("plan_id", "A")},
         extra_task_updates={"selected_plan": top, "plan_explanation": clean_exp},
     )
@@ -467,6 +479,10 @@ async def inspection_processing(state: MaintenanceState) -> MaintenanceState:
     await _record_node_step(
         task_id, "inspection_processing", "inspection_report", "running",
         f"巡检记录与视觉OCR分析完成，当前风险评级：{insp_summary['risk_level']}", 68, ms,
+        model_name=insp_summary.get("model_used") or "deterministic-solver",
+        prompt_tokens=insp_summary.get("prompt_tokens", 0),
+        completion_tokens=insp_summary.get("completion_tokens", 0),
+        error_msg=insp_summary.get("fallback_reason"),
         output_summary={"risk_level": insp_summary["risk_level"]},
     )
     rd = dict(state.get("report_data") or {})
@@ -493,6 +509,10 @@ async def fault_diagnosis(state: MaintenanceState) -> MaintenanceState:
     await _record_node_step(
         task_id, "fault_diagnosis", "fault_diagnosis", "running",
         f"RAG 故障根因诊断完成（命中 {len(diag['rag_references'])} 篇知识库文档）", 78, ms,
+        model_name=diag.get("model_used") or "deterministic-solver",
+        prompt_tokens=diag.get("prompt_tokens", 0),
+        completion_tokens=diag.get("completion_tokens", 0),
+        error_msg=diag.get("fallback_reason"),
         output_summary={"confidence": diag["confidence"], "root_causes": diag["root_causes"][:2]},
     )
     rd = dict(state.get("report_data") or {})
@@ -723,6 +743,7 @@ async def exception_handler(state: MaintenanceState) -> MaintenanceState:
     await _record_node_step(
         task_id, "exception_handler", "exception_handler", "failed",
         f"流程因硬约束校验失败终止：{'; '.join(errs)}", 100, 5,
+        error_msg="; ".join(errs),
         output_summary={"errors": errs},
     )
     return {"status": "failed"}
@@ -753,7 +774,7 @@ async def impact_analysis(state: MaintenanceState) -> MaintenanceState:
     if replan_cnt >= max_replan:
         err = f"已达到最大重排次数上限 ({max_replan} 次)，熔断防止死循环，请人工接管"
         metrics_registry.push_alert("replan_loop_guard", "critical", err, {"task_id": task_id})
-        await _record_node_step(task_id, "impact_analysis", "impact_analyzer", "failed", err, 100, 5)
+        await _record_node_step(task_id, "impact_analysis", "impact_analyzer", "failed", err, 100, 5, error_msg=err)
         return {"validation_errors": [err], "status": "failed"}
 
     # Lock completed/in-progress subtasks per Section 4.9
