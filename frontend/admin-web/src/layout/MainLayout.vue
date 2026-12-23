@@ -65,7 +65,7 @@
         </div>
 
         <div style="display: flex; align-items: center; gap: 14px">
-          <a-button size="small" type="default" @click="openStaffH5">📱 打开员工端 H5 (15174)</a-button>
+          <a-button size="small" type="default" @click="openStaffH5">📱 打开员工端 H5 ({{ h5PortLabel }})</a-button>
 
           <span class="scope-pill">{{ scopeLabel }}</span>
 
@@ -91,7 +91,7 @@
                 </a-menu-item>
                 <a-menu-divider />
                 <a-menu-item @click="router.push('/messages')">消息中心 ({{ auth.unreadMessages }} 未读)</a-menu-item>
-                <a-menu-item @click="openStaffH5">打开员工手机端 H5 (15174)</a-menu-item>
+                <a-menu-item @click="openStaffH5">打开员工手机端 H5 ({{ h5PortLabel }})</a-menu-item>
                 <a-menu-item danger @click="handleLogout">退出登录</a-menu-item>
               </a-menu>
             </template>
@@ -105,7 +105,7 @@
           type="warning"
           show-icon
           style="margin-bottom: 14px"
-          message="提示：当前 Web 后台为平台调度管理员总控中心；一线运维师傅请前往员工端 H5 (http://localhost:15174) 或微信小程序接单、签到与上报故障。"
+          :message="`提示：当前 Web 后台为平台调度管理员总控中心；一线运维师傅请前往员工端 H5 (${staffH5Url}) 或微信小程序接单、签到与上报故障。`"
         >
           <template #action>
             <a-button size="small" type="primary" @click="openStaffH5">前往员工端</a-button>
@@ -136,6 +136,7 @@ import {
 } from '@ant-design/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import AdminCopilotDrawer from '../components/AdminCopilotDrawer.vue'
+import { getStaffH5PortLabel, getStaffH5Url } from '../utils/h5Url'
 
 const route = useRoute()
 const router = useRouter()
@@ -163,8 +164,11 @@ function onMenuClick({ key }: { key: string }) {
   router.push(String(key))
 }
 
+const staffH5Url = getStaffH5Url()
+const h5PortLabel = getStaffH5PortLabel()
+
 function openStaffH5() {
-  window.open('http://localhost:15174', '_blank')
+  window.open(staffH5Url, '_blank')
 }
 
 function handleLogout() {

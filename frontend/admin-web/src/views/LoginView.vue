@@ -30,8 +30,8 @@
 
         <div style="margin-top: 22px; padding-top: 16px; border-top: 1px solid #f1f5f9">
           <div style="font-size: 12px; color: #64748b; margin-bottom: 8px">一线运维师傅无需登录此电脑后台，请直接打开手机端：</div>
-          <a-button block size="large" href="http://localhost:15174" target="_blank">
-            📱 打开员工手机端 H5 (localhost:15174) →
+          <a-button block size="large" :href="staffH5Url" target="_blank">
+            📱 打开员工手机端 H5 ({{ h5PortLabel }}) →
           </a-button>
         </div>
       </div>
@@ -89,6 +89,9 @@ import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { useAuthStore } from '../stores/auth'
 
+import { getStaffH5PortLabel, getStaffH5Url } from '../utils/h5Url'
+const staffH5Url = getStaffH5Url()
+const h5PortLabel = getStaffH5PortLabel()
 const router = useRouter()
 const auth = useAuthStore()
 const loading = ref(false)

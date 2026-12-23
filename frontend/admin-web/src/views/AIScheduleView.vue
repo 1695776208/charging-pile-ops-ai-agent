@@ -205,13 +205,13 @@
           v-if="activeTask.dispatch_result?.work_orders?.length"
           status="success"
           :title="`已成功下发 ${activeTask.dispatch_result.work_orders.length} 条正式工单指令！`"
-          sub-title="被指派的一线师傅已在手机端收到通知，可在员工端 H5 (localhost:15174) 立即接单并 GPS 签到巡检"
+          :sub-title="`被指派的一线师傅已在手机端收到通知，可在员工端 H5 (${staffH5Url}) 立即接单并 GPS 签到巡检`"
           style="padding: 20px 0 8px"
         >
           <template #extra>
             <a-space>
               <a-button type="primary" @click="router.push('/work-orders')">去工单管理查看接单进度</a-button>
-              <a-button href="http://localhost:15174" target="_blank">📱 打开员工端 H5 体验接单</a-button>
+              <a-button :href="staffH5Url" target="_blank">📱 打开员工端 H5 体验接单</a-button>
               <a-button @click="resetForNext">继续派下一批</a-button>
             </a-space>
           </template>
@@ -273,6 +273,8 @@ import dayjs from 'dayjs'
 import api from '../api/client'
 
 const route = useRoute()
+import { getStaffH5Url } from '../utils/h5Url'
+const staffH5Url = getStaffH5Url()
 const router = useRouter()
 
 const projects = ref<any[]>([])
