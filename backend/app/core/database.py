@@ -139,6 +139,30 @@ async def init_db() -> None:
                     text(f"ALTER TABLE ai_knowledge_base ADD COLUMN {col_name} {col_type}{default_sql}")
                 )
 
+        # Lightweight additive migration for ai_chat_session (sliding window + rolling summary compression)
+        new_sess_cols = [
+            ("memory_summary", "TEXT", "''"),
+            ("compressed_msg_count", "INTEGER", "0"),
+        ]
+        existing_sess_cols: set[str] = set()
+        if dialect == "sqlite":
+            res_s = await conn.execute(text("PRAGMA table_info(ai_chat_session)"))
+            existing_sess_cols = {str(r[1]) for r in res_s.fetchall()}
+        else:
+            res_s = await conn.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name = 'ai_chat_session'"
+                )
+            )
+            existing_sess_cols = {str(r[0]) for r in res_s.fetchall()}
+
+        for col_name, col_type, col_default in new_sess_cols:
+            if col_name not in existing_sess_cols:
+                await conn.execute(
+                    text(f"ALTER TABLE ai_chat_session ADD COLUMN {col_name} {col_type} DEFAULT {col_default}")
+                )
+
         # Ensure production composite indexes exist on pre-existing databases
         composite_indexes = [
             "CREATE INDEX IF NOT EXISTS ix_wo_created_id ON work_order (created_at, id)",

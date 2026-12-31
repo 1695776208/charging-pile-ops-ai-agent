@@ -1341,6 +1341,8 @@ async def list_copilot_sessions(
                 "id": s.id,
                 "title": s.title,
                 "channel": s.channel,
+                "compressed_msg_count": int(getattr(s, "compressed_msg_count", 0) or 0),
+                "has_summary": bool((getattr(s, "memory_summary", "") or "").strip()),
                 "updated_at": s.updated_at.isoformat() if s.updated_at else None,
             }
             for s in rows
@@ -1366,9 +1368,18 @@ async def get_copilot_session_messages(
             select(AIChatMessage).where(AIChatMessage.session_id == sess.id).order_by(AIChatMessage.created_at)
         )
     ).scalars().all()
+    comp_cnt = int(getattr(sess, "compressed_msg_count", 0) or 0)
+    raw_ov_chars = sum(len(m.content or "") for m in msgs[:comp_cnt]) if comp_cnt > 0 else 0
+    memory_state = copilot_agent.build_memory_state(
+        total_messages=len(msgs),
+        compressed_messages=comp_cnt,
+        memory_summary=getattr(sess, "memory_summary", "") or "",
+        raw_overflow_chars=raw_ov_chars,
+    )
     return {
         "session_id": sess.id,
         "title": sess.title,
+        "memory_state": memory_state,
         "messages": [
             {
                 "id": m.id,

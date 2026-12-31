@@ -144,7 +144,113 @@ async def save_user_feishu_binding(
 
 
 class OpsCopilotAgent:
-    """多轮记忆 + RBAC 权限隔离 + ReAct Tool-Calling 智能运维 Copilot Agent。"""
+    """多轮滑动窗口记忆 + 滚动摘要上下文压缩 + RBAC 权限隔离 + ReAct Tool-Calling 智能运维 Copilot Agent。"""
+
+    SLIDING_WINDOW_SIZE = 6  # 最近 6 条消息（3 轮完整问答）原样保真进入滑动窗口
+    MAX_MSG_CHARS = 1200
+    MAX_TOOL_CHARS = 3500
+    MAX_SUMMARY_CHARS = 460
+
+    @classmethod
+    def build_memory_state(
+        cls,
+        *,
+        total_messages: int,
+        compressed_messages: int,
+        memory_summary: str,
+        raw_overflow_chars: int = 0,
+    ) -> dict[str, Any]:
+        active_window = min(total_messages, cls.SLIDING_WINDOW_SIZE)
+        summary_clean = (memory_summary or "").strip()
+        comp_cnt = max(0, int(compressed_messages or 0))
+        saved_chars = max(0, raw_overflow_chars - len(summary_clean)) if (comp_cnt > 0 and raw_overflow_chars > 0) else (comp_cnt * 180 if comp_cnt > 0 else 0)
+        return {
+            "strategy": "sliding_window_rolling_summary",
+            "window_size": cls.SLIDING_WINDOW_SIZE,
+            "active_window_messages": active_window,
+            "total_messages": total_messages,
+            "compressed_messages": comp_cnt,
+            "compression_active": comp_cnt > 0 and bool(summary_clean),
+            "memory_summary": summary_clean,
+            "estimated_chars_saved": saved_chars,
+        }
+
+    @classmethod
+    def _deterministic_compress(cls, existing_summary: str, delta_msgs: list[AIChatMessage]) -> str:
+        """离线/高速确定性滚动摘要压缩兜底：抽取早期轮次的用户诉求与关键事实结论。"""
+        bullets: list[str] = []
+        if existing_summary.strip():
+            bullets.append(existing_summary.strip()[:200])
+        i = 0
+        while i < len(delta_msgs):
+            m = delta_msgs[i]
+            if m.role == "user":
+                q = re.sub(r"\s+", " ", (m.content or "").strip())[:60]
+                a = ""
+                if i + 1 < len(delta_msgs) and delta_msgs[i + 1].role == "assistant":
+                    a_raw = re.sub(r"\s+", " ", (delta_msgs[i + 1].content or "").strip())
+                    a = a_raw[:95]
+                    i += 1
+                bullets.append(f"• 曾问「{q}」→ 结论：{a}" if a else f"• 曾问「{q}」")
+            i += 1
+        merged = "\n".join(bullets)
+        return merged[: cls.MAX_SUMMARY_CHARS]
+
+    async def _compress_overflow_memory(
+        self,
+        session: AIChatSession,
+        all_prev_msgs: list[AIChatMessage],
+    ) -> tuple[list[AIChatMessage], str, int, int]:
+        """
+        滑动窗口 + 滚动摘要上下文压缩：
+        - 最近 SLIDING_WINDOW_SIZE 条消息原样保留在滑动窗口，确保近轮指代与细节 100% 准确；
+        - 滑出窗口的早期历史增量压缩进 session.memory_summary，避免长对话撑爆 Context Window。
+        """
+        keep_prev = max(2, self.SLIDING_WINDOW_SIZE - 2)
+        if len(all_prev_msgs) <= keep_prev:
+            return all_prev_msgs, (session.memory_summary or ""), int(session.compressed_msg_count or 0), 0
+
+        overflow = all_prev_msgs[:-keep_prev]
+        window_msgs = all_prev_msgs[-keep_prev:]
+        raw_overflow_chars = sum(len(m.content or "") for m in overflow)
+        already_compressed = int(session.compressed_msg_count or 0)
+        summary = (session.memory_summary or "").strip()
+
+        if len(overflow) > already_compressed:
+            delta = overflow[already_compressed:]
+            # 尝试使用在线 LLM 生成高信息密度滚动摘要；不可用或超时则瞬切确定性摘要
+            delta_lines = [
+                f"{'用户' if m.role == 'user' else '助手'}：{(m.content or '').strip()[:260]}"
+                for m in delta
+            ]
+            compress_prompt = (
+                "你是上下文记忆压缩器。请把「已有摘要」和「新滑出窗口的早期对话」合并压缩成 180~320 字以内的结构化中文事实摘要，"
+                "务必保留关键站点名、故障码、人员姓名、核心数字结论与用户偏好，删除客套话，分 2~4 条简洁要点输出。\n\n"
+                f"【已有摘要】\n{summary or '（无）'}\n\n"
+                f"【新滑出窗口的早期对话】\n" + "\n".join(delta_lines)
+            )
+            compressed_text = ""
+            try:
+                resp = await llm_gateway.chat_with_tools(
+                    messages=[
+                        {"role": "system", "content": "你只输出精炼中文事实摘要要点，不输出寒暄或 Markdown 代码块。"},
+                        {"role": "user", "content": compress_prompt},
+                    ],
+                    tools=[],
+                )
+                if resp and (resp.get("content") or "").strip():
+                    compressed_text = clean_plain_text(resp["content"], max_len=self.MAX_SUMMARY_CHARS)
+            except Exception:
+                compressed_text = ""
+
+            if not compressed_text:
+                compressed_text = self._deterministic_compress(summary, delta)
+
+            summary = compressed_text
+            session.memory_summary = summary
+            session.compressed_msg_count = len(overflow)
+
+        return window_msgs, summary, int(session.compressed_msg_count or 0), raw_overflow_chars
 
     def _build_tool_schemas(self, user: CurrentUserContext) -> list[dict[str, Any]]:
         is_admin = user.data_scope in ("platform", "project", "station")
@@ -1257,16 +1363,17 @@ class OpsCopilotAgent:
             db.add(session)
             await db.flush()
 
-        # 读取最近 10 条历史消息构成多轮上下文记忆
-        prev_msgs = (
+        # 加载当前会话历史消息并执行「滑动窗口 + 滚动摘要上下文压缩」
+        all_prev_msgs = (
             await db.execute(
                 select(AIChatMessage)
                 .where(AIChatMessage.session_id == session.id)
-                .order_by(desc(AIChatMessage.created_at))
-                .limit(10)
+                .order_by(AIChatMessage.created_at)
             )
         ).scalars().all()
-        prev_msgs = list(reversed(prev_msgs))
+        window_msgs, memory_summary, compressed_cnt, raw_overflow_chars = await self._compress_overflow_memory(
+            session, list(all_prev_msgs)
+        )
 
         # 存入本轮用户消息
         db.add(AIChatMessage(session_id=session.id, role="user", content=message_text.strip()))
@@ -1275,6 +1382,12 @@ class OpsCopilotAgent:
 
         is_admin = user.data_scope in ("platform", "project", "station")
         role_desc = "平台调度管理员（拥有全平台大盘、12人团队调度与考核查看权限）" if is_admin else f"一线运维工程师「{user.real_name}」（仅可查询本人业绩/工单/请假、多站路线规划、公共知识库、实时天气电价与个人飞书汇报）"
+
+        memory_block = (
+            f"\n\n【历史对话上下文压缩摘要（已压缩前 {compressed_cnt} 条滑出窗口的早期消息，回答追问时请结合以下关键事实）】\n{memory_summary}\n"
+            if (compressed_cnt > 0 and memory_summary)
+            else ""
+        )
 
         system_prompt = (
             f"你是充电桩运维管理 AI 平台的专属智能助手 Copilot。当前对话用户是：{role_desc}，今天日期：{date.today()}。\n"
@@ -1288,11 +1401,12 @@ class OpsCopilotAgent:
             "7. 如果用户想刷题自测/模拟考核，调用 start_practice_quiz。\n"
             "8. 如果一线员工试图越权套取他人隐私或全平台敏感信息，礼貌说明权限边界。\n"
             "9. 回答风格自然亲切、条理清晰、禁止输出乱码或原始 JSON。"
+            f"{memory_block}"
         )
 
         llm_messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
-        for pm in prev_msgs:
-            llm_messages.append({"role": pm.role, "content": pm.content[:1200]})
+        for pm in window_msgs:
+            llm_messages.append({"role": pm.role, "content": pm.content[: self.MAX_MSG_CHARS]})
         llm_messages.append({"role": "user", "content": message_text.strip()})
 
         tools = self._build_tool_schemas(user)
@@ -1435,6 +1549,14 @@ class OpsCopilotAgent:
         db.add(ai_msg)
         await db.commit()
 
+        total_after = len(all_prev_msgs) + 2
+        memory_state = self.build_memory_state(
+            total_messages=total_after,
+            compressed_messages=compressed_cnt,
+            memory_summary=memory_summary,
+            raw_overflow_chars=raw_overflow_chars,
+        )
+
         return {
             "session_id": session.id,
             "session_title": session.title,
@@ -1444,6 +1566,7 @@ class OpsCopilotAgent:
             "action_cards": action_cards,
             "follow_ups": follow_ups,
             "model_used": model_used,
+            "memory_state": memory_state,
         }
 
 

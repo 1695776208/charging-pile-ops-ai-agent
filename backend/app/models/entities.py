@@ -645,7 +645,7 @@ class LeaveRequest(Base):
 
 
 class AIChatSession(Base):
-    """AI Copilot 多轮对话会话表（按用户隔离持久化）。"""
+    """AI Copilot 多轮对话会话表（按用户隔离持久化，支持滑动窗口 + 滚动摘要上下文压缩）。"""
 
     __tablename__ = "ai_chat_session"
 
@@ -653,6 +653,8 @@ class AIChatSession(Base):
     user_id: Mapped[str] = mapped_column(GUID(), ForeignKey("user.id"), index=True)
     title: Mapped[str] = mapped_column(String(128), default="新对话")
     channel: Mapped[str] = mapped_column(String(32), default="h5")  # h5 / admin
+    memory_summary: Mapped[str] = mapped_column(Text, default="")
+    compressed_msg_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now, index=True)
 

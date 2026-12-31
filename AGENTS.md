@@ -35,7 +35,7 @@ backend/app/
 │   ├── checkpointer.py          # 真持久化 Checkpointer（AsyncPostgresSaver / WAL AsyncSqliteSaver）
 │   ├── multi_agents.py          # 多 Agent 节点实现
 │   ├── solver.py                # 确定性多约束过滤与方案生成（见第 4 节校准）
-│   ├── copilot_agent.py         # PC 端 & 员工端双端多轮 ReAct Copilot（按角色隔离工具，含 RAG V3 溯源/拒答卡片）
+│   ├── copilot_agent.py         # PC 端 & 员工端双端多轮 ReAct Copilot（按角色隔离工具，含 RAG V3 溯源/拒答卡片、6条滑动窗口+滚动摘要上下文压缩）
 │   ├── exam_service.py          # RAG 出题与 AI 语义判分引擎
 │   └── llm_client.py            # DeepSeek 主引擎 + 智谱 GLM 备用自动切换（单例连接池复用）
 ├── mcp_server/                  # 官方 MCP SDK 服务（HTTP JSON-RPC + stdio，5 大工具）
@@ -119,14 +119,14 @@ npm run build
    - 高德天气/路线按「高德 API → Open-Meteo / OSRM → 离线兜底」三级降级（10 分钟 TTL 缓存）；
    - 邮件通知渠道目前为 `queued_smtp` 桩实现，飞书群 Webhook 与个人私信支持真实推送。
 5. **冷启动优化**：`llm_client.py` 采用顶层单例连接池复用与启动预热，改动 LLM 初始化代码时避免每次请求重新实例化客户端。
-6. **权限隔离边界**：`copilot_agent.py` 对 `admin` 与一线 `staff` 严格隔离可调用工具集与数据范围，新增 Copilot 工具时必须同步校验角色与当前用户 ID，严禁越权查询他人数据。
+6. **权限隔离与多轮记忆边界**：`copilot_agent.py` 对 `admin` 与一线 `staff` 严格隔离可调用工具集与数据范围，新增 Copilot 工具时必须同步校验角色与当前用户 ID，严禁越权查询他人数据。多轮记忆已真实落地 **双表持久化 (`AIChatSession`/`AIChatMessage`) + 6 条滑动窗口 (`SLIDING_WINDOW_SIZE=6`) + 滚动摘要上下文压缩 (`memory_summary` / `compressed_msg_count`，LLM 压缩 + 确定性兜底)** 与字符预算截断，前端双端顶部支持实时展示窗口状态与展开压缩摘要。
 
 ---
 
 ## 5. 协作红线与提交规范
 
 - **严禁读取、打印或提交 `.env`**：所有密钥仅放本机 `.env`；新增环境变量时同步更新 `.env.example`。
-- **不要改动或提交运行时/媒体文件**：`logs/`、`.run_pids.json`、`backend/data/*.db*`、`backend/data/uploads/`、`voice_clone/`、`充电桩运维AI平台_精剪成品.mp4`。
+- **不要改动或提交运行时/媒体文件**：`logs/`、`.run_pids.json`、`backend/data/*.db*`、`backend/data/uploads/`、`video/`、`配音备用/`（保留用户喜爱的 `zh-CN-YunyangNeural` 云扬纯净参考配音样本）、`*.mp4`。
 - **改动后最小验证**：
   - 改 `backend/` → 跑 `pytest tests/test_backend_e2e.py -v`；
   - 改 `frontend/admin-web/` 或 `frontend/staff-h5/` → 跑对应目录 `npm run build`。

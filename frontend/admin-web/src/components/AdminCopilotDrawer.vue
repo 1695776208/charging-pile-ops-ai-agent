@@ -56,7 +56,10 @@
               <MessageOutlined class="hist-item-ico" />
               <div class="hist-item-body">
                 <div class="hist-item-title">{{ s.title || '运维调度会话' }}</div>
-                <div class="hist-item-time">{{ formatTime(s.updated_at) }}</div>
+                <div class="hist-item-time">
+                  {{ formatTime(s.updated_at) }}
+                  <span v-if="s.compressed_msg_count > 0" class="hist-comp-tag">已压缩 {{ s.compressed_msg_count }} 条</span>
+                </div>
               </div>
               <button
                 type="button"
@@ -73,6 +76,33 @@
         </aside>
       </div>
     </transition>
+
+    <!-- 实时多轮记忆状态条：滑动窗口 + 滚动摘要上下文压缩 -->
+    <div v-if="memoryState" class="mem-bar" :class="{ compressed: memoryState.compression_active }">
+      <div class="mem-bar-main">
+        <span class="mem-pill">
+          🧠 滑动窗口 {{ memoryState.active_window_messages }}/{{ memoryState.window_size }}
+        </span>
+        <span v-if="memoryState.compression_active" class="mem-pill comp">
+          🗜️ 已压缩 {{ memoryState.compressed_messages }} 条早期上下文
+        </span>
+        <span v-else class="mem-sub">持久化会话 · 超 3 轮自动滚动摘要压缩</span>
+        <button
+          v-if="memoryState.compression_active && memoryState.memory_summary"
+          type="button"
+          class="mem-toggle-btn"
+          @click="showSummary = !showSummary"
+        >
+          {{ showSummary ? '收起摘要' : '查看压缩摘要' }}
+        </button>
+      </div>
+      <div v-if="showSummary && memoryState.memory_summary" class="mem-summary-box">
+        <div class="mem-summary-head">
+          <span>上下文滚动摘要（已从窗口移出 {{ memoryState.compressed_messages }} 条 · 节省约 {{ memoryState.estimated_chars_saved }} 字上下文）</span>
+        </div>
+        <div class="mem-summary-text">{{ memoryState.memory_summary }}</div>
+      </div>
+    </div>
 
     <div ref="scrollEl" class="drawer-body">
       <div v-if="!messages.length" class="welcome-box">
@@ -192,6 +222,8 @@ const sessionId = ref('')
 const sessions = ref<any[]>([])
 const historyOpen = ref(false)
 const messages = ref<any[]>([])
+const memoryState = ref<any>(null)
+const showSummary = ref(false)
 const draft = ref('')
 const sending = ref(false)
 const restored = ref(false)
@@ -229,6 +261,8 @@ async function switchSession(id: string) {
     const res = await api.get(`/ai/copilot/sessions/${id}`)
     sessionId.value = id
     messages.value = (res.data.messages || []).map((m: any) => ({ ...m, _show: false }))
+    memoryState.value = res.data.memory_state || null
+    showSummary.value = false
     historyOpen.value = false
     scrollToBottom()
   } catch {
@@ -242,6 +276,8 @@ async function removeSession(id: string) {
   if (sessionId.value === id) {
     sessionId.value = ''
     messages.value = []
+    memoryState.value = null
+    showSummary.value = false
   }
   message.success('已删除历史会话')
 }
@@ -273,8 +309,10 @@ watch(open, (v) => {
 function startNewSession() {
   sessionId.value = ''
   messages.value = []
+  memoryState.value = null
+  showSummary.value = false
   historyOpen.value = false
-  message.success('已开启新对话')
+  message.success('已开启新对话（独立会话与滑动窗口已重置）')
 }
 
 async function sendText(custom?: string) {
@@ -291,6 +329,9 @@ async function sendText(custom?: string) {
       channel: 'admin',
     })
     sessionId.value = data.session_id
+    if (data.memory_state) {
+      memoryState.value = data.memory_state
+    }
     messages.value.push({
       id: data.message_id,
       role: 'assistant',
@@ -650,5 +691,83 @@ function openUrl(url: string) {
   padding: 12px 16px;
   background: #ffffff;
   border-top: 1px solid #e2e8f0;
+}
+.mem-bar {
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 8px 14px;
+  font-size: 11.5px;
+}
+.mem-bar.compressed {
+  background: linear-gradient(90deg, #eff6ff 0%, #f5f3ff 100%);
+  border-bottom-color: #c7d2fe;
+}
+.mem-bar-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mem-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: #e2e8f0;
+  color: #1e293b;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.mem-pill.comp {
+  background: #ede9fe;
+  color: #6d28d9;
+  border: 1px solid #c4b5fd;
+}
+.mem-sub {
+  color: #64748b;
+  font-size: 11px;
+}
+.mem-toggle-btn {
+  margin-left: auto;
+  border: 1px solid #93c5fd;
+  background: #ffffff;
+  color: #2563eb;
+  border-radius: 99px;
+  padding: 2px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mem-toggle-btn:hover {
+  background: #eff6ff;
+}
+.mem-summary-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #c7d2fe;
+}
+.mem-summary-head {
+  font-size: 11px;
+  font-weight: 600;
+  color: #4f46e5;
+  margin-bottom: 4px;
+}
+.mem-summary-text {
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #334155;
+  white-space: pre-wrap;
+}
+.hist-comp-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #ede9fe;
+  color: #6d28d9;
+  font-size: 10.5px;
+  font-weight: 600;
 }
 </style>

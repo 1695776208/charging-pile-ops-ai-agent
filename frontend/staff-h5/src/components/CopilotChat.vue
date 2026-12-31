@@ -53,7 +53,10 @@
               </svg>
               <div style="flex: 1; min-width: 0">
                 <div class="h5-hist-item-title">{{ s.title || '运维咨询会话' }}</div>
-                <div class="h5-hist-item-time">{{ formatTime(s.updated_at) }}</div>
+                <div class="h5-hist-item-time">
+                  {{ formatTime(s.updated_at) }}
+                  <span v-if="s.compressed_msg_count > 0" class="h5-comp-tag">已压缩 {{ s.compressed_msg_count }} 条</span>
+                </div>
               </div>
               <button class="h5-hist-del" title="删除会话" aria-label="删除会话" @click.stop="removeSession(s.id)">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -68,6 +71,24 @@
         </aside>
       </div>
     </transition>
+
+    <div v-if="memoryState" class="h5-mem-bar" :class="{ compressed: memoryState.compression_active }">
+      <div class="h5-mem-row">
+        <span class="h5-mem-pill">🧠 窗口 {{ memoryState.active_window_messages }}/{{ memoryState.window_size }}</span>
+        <span v-if="memoryState.compression_active" class="h5-mem-pill comp">🗜️ 已压缩 {{ memoryState.compressed_messages }} 条</span>
+        <span v-else style="color: #64748b; font-size: 11px">持久化多轮记忆</span>
+        <button
+          v-if="memoryState.compression_active && memoryState.memory_summary"
+          class="h5-mem-btn"
+          @click="showSummary = !showSummary"
+        >
+          {{ showSummary ? '收起' : '看摘要' }}
+        </button>
+      </div>
+      <div v-if="showSummary && memoryState.memory_summary" class="h5-mem-summary">
+        {{ memoryState.memory_summary }}
+      </div>
+    </div>
 
     <div ref="scrollEl" class="copilot-body">
       <div v-if="!messages.length" class="welcome-card">
@@ -265,6 +286,8 @@ const sessionId = ref('')
 const sessions = ref([])
 const historyOpen = ref(false)
 const messages = ref([])
+const memoryState = ref(null)
+const showSummary = ref(false)
 const draft = ref('')
 const sending = ref(false)
 
@@ -301,6 +324,8 @@ async function switchSession(id) {
     const res = await api.get(`/ai/copilot/sessions/${id}`)
     sessionId.value = id
     messages.value = (res.data.messages || []).map((m) => ({ ...m, _showTraces: false }))
+    memoryState.value = res.data.memory_state || null
+    showSummary.value = false
     historyOpen.value = false
     scrollToBottom()
   } catch {
@@ -315,6 +340,8 @@ async function removeSession(id) {
     if (sessionId.value === id) {
       sessionId.value = ''
       messages.value = []
+      memoryState.value = null
+      showSummary.value = false
     }
     emit('notify', '已删除该历史会话')
   } catch {
@@ -345,6 +372,8 @@ async function restoreLatestSession() {
 function startNewSession() {
   sessionId.value = ''
   messages.value = []
+  memoryState.value = null
+  showSummary.value = false
   historyOpen.value = false
   emit('notify', '已开启全新多轮对话')
 }
@@ -364,6 +393,9 @@ async function sendText(customText) {
       channel: 'h5',
     })
     sessionId.value = data.session_id
+    if (data.memory_state) {
+      memoryState.value = data.memory_state
+    }
     messages.value.push({
       id: data.message_id,
       role: 'assistant',
@@ -827,4 +859,59 @@ onMounted(restoreLatestSession)
   outline: none;
 }
 .copilot-input:focus { border-color: #2563eb; }
+.h5-mem-bar {
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 6px 12px;
+  font-size: 11px;
+}
+.h5-mem-bar.compressed {
+  background: linear-gradient(90deg, #eff6ff 0%, #f5f3ff 100%);
+  border-bottom-color: #c7d2fe;
+}
+.h5-mem-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.h5-mem-pill {
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #e2e8f0;
+  color: #1e293b;
+  font-weight: 600;
+}
+.h5-mem-pill.comp {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+.h5-mem-btn {
+  margin-left: auto;
+  border: 1px solid #93c5fd;
+  background: #ffffff;
+  color: #2563eb;
+  border-radius: 99px;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.h5-mem-summary {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #c7d2fe;
+  color: #334155;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.h5-comp-tag {
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #ede9fe;
+  color: #6d28d9;
+  font-size: 10px;
+}
 </style>

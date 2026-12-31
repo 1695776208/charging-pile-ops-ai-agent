@@ -401,3 +401,69 @@ def test_rag_v3_batch_concurrent_ingest_and_dedup(tmp_path):
         await engine.dispose()
 
     asyncio.run(_run())
+
+
+def test_copilot_sliding_window_and_context_compression(tmp_path):
+    """Verify multi-turn sliding window (6 msgs) + rolling summary context compression triggers & persists."""
+    import uuid
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+    from app.core.database import Base
+    from app.models.entities import AIChatMessage, AIChatSession
+    from app.agents.copilot_agent import OpsCopilotAgent
+
+    async def _run():
+        db_url = f"sqlite+aiosqlite:///{tmp_path / 'copilot_mem.db'}"
+        engine = create_async_engine(db_url, echo=False)
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        Session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+        agent = OpsCopilotAgent()
+        async with Session() as db:
+            sess = AIChatSession(user_id=str(uuid.uuid4()), title="多轮上下文压缩测试", channel="admin")
+            db.add(sess)
+            await db.flush()
+            turns = [
+                ("张江站 DC-E104 绝缘报警怎么处理？", "根据《GB/T 18487.1》，母线绝缘低于 100Ω/V 需立即急停断电并排查枪头受潮。"),
+                ("12位师傅里谁现在最空闲？", "当前孙涛、陈刚在手 0 单最空闲，可优先派往张江站消缺。"),
+                ("上海今天高温多少度，需要发特巡吗？", "上海实时气温 37℃，已触发 35℃ 高温特巡阈值，建议立即派发液冷散热特巡。"),
+            ]
+            for uq, aa in turns:
+                db.add(AIChatMessage(session_id=sess.id, role="user", content=uq))
+                db.add(AIChatMessage(session_id=sess.id, role="assistant", content=aa))
+            await db.commit()
+
+            all_msgs = [
+                AIChatMessage(session_id=sess.id, role=r, content=c)
+                for uq, aa in turns
+                for (r, c) in (("user", uq), ("assistant", aa))
+            ]
+            from app.agents import llm_client as _lc
+            orig_chat = _lc.llm_gateway.chat_with_tools
+            async def _fake_none(*args, **kwargs):
+                return None
+            _lc.llm_gateway.chat_with_tools = _fake_none
+            try:
+                win, summary, comp_cnt, raw_chars = await agent._compress_overflow_memory(sess, all_msgs)
+            finally:
+                _lc.llm_gateway.chat_with_tools = orig_chat
+
+            assert len(win) == 4
+            assert comp_cnt == 2
+            assert "DC-E104" in summary and len(summary) > 10
+            assert raw_chars > 20
+            state = agent.build_memory_state(
+                total_messages=8,
+                compressed_messages=comp_cnt,
+                memory_summary=summary,
+                raw_overflow_chars=raw_chars,
+            )
+            assert state["compression_active"] is True
+            assert state["active_window_messages"] == 6
+            assert state["window_size"] == 6
+            assert state["compressed_messages"] == 2
+            assert state["memory_summary"] == summary
+
+        await engine.dispose()
+
+    asyncio.run(_run())

@@ -21,6 +21,7 @@ backend/data/uploads/knowledge/
 # Raw unedited screen recordings, exported demos & dist zips
 video/
 voice_clone/
+配音备用/
 *.mp4
 *_dist.zip
 
