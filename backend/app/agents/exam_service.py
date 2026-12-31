@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.llm_client import clean_plain_text, llm_gateway
 from app.models.entities import AIExamAssignment, AIExamPaper, AIKnowledgeBase, Message, Role, User
+from app.rag.engine import rag_engine
 
 
 # 结合内置知识库核心内容预置的高质量兜底题库（断网/测试模式也能精准出题）
@@ -137,20 +138,49 @@ class ExamService:
         include_short_answer: bool = True,
         focus_topic: str = "",
     ) -> tuple[list[dict[str, Any]], list[str]]:
-        stmt = select(AIKnowledgeBase)
-        if doc_ids:
-            stmt = stmt.where(AIKnowledgeBase.id.in_(doc_ids))
-        elif category and category != "全部知识库":
-            stmt = stmt.where(AIKnowledgeBase.category == category)
-        docs = (await db.execute(stmt.order_by(desc(AIKnowledgeBase.created_at)).limit(8))).scalars().all()
-        if not docs:
-            docs = (await db.execute(select(AIKnowledgeBase).limit(6))).scalars().all()
+        # 严格遵循 RAG V3 治理边界：只基于 active 生效版本出题，严禁拿已归档旧制度或管理员保密底价表给一线员工出题！
+        kb_excerpt = ""
+        doc_titles: list[str] = []
 
-        doc_titles = [d.title for d in docs]
-        kb_excerpt = "\n\n".join(
-            f"【文档：{d.title}（分类：{d.category}）】\n{(d.summary or '')}\n{(d.content_text or '')[:700]}"
-            for d in docs
-        )[:4800]
+        if focus_topic and not doc_ids:
+            rag_cat = None if (not category or category == "全部知识库") else category
+            rag_hits = await rag_engine.search(db, query=focus_topic, category=rag_cat, top_k=4, use_rerank=True)
+            # Filter out admin-only confidential docs (must allow ROLE_FIELD_STAFF or open)
+            public_doc_ids = {
+                d.id
+                for d in (await db.execute(select(AIKnowledgeBase).where(AIKnowledgeBase.status == "active"))).scalars().all()
+                if not d.allowed_roles or "ROLE_FIELD_STAFF" in d.allowed_roles
+            }
+            safe_hits = [h for h in rag_hits if h["id"] in public_doc_ids]
+            if safe_hits:
+                doc_titles = list(dict.fromkeys(h["title"] for h in safe_hits))
+                kb_excerpt = "\n\n".join(
+                    f"【文档：{h['title']}（{h.get('version', 'v2.0')} · {h.get('section_path', '')}）】\n{h['snippet'][:950]}"
+                    for h in safe_hits
+                )[:4800]
+
+        if not kb_excerpt:
+            stmt = select(AIKnowledgeBase).where(AIKnowledgeBase.status == "active")
+            if doc_ids:
+                stmt = stmt.where(AIKnowledgeBase.id.in_(doc_ids))
+            elif category and category != "全部知识库":
+                stmt = stmt.where(AIKnowledgeBase.category == category)
+            raw_docs = (await db.execute(stmt.order_by(desc(AIKnowledgeBase.created_at)).limit(20))).scalars().all()
+            # 排除仅管理员可见的保密文档（除非管理员显式指定了 doc_ids）
+            docs = (
+                raw_docs
+                if doc_ids
+                else [d for d in raw_docs if not d.allowed_roles or "ROLE_FIELD_STAFF" in d.allowed_roles]
+            )[:8]
+            if not docs:
+                all_active = (await db.execute(select(AIKnowledgeBase).where(AIKnowledgeBase.status == "active").limit(12))).scalars().all()
+                docs = [d for d in all_active if not d.allowed_roles or "ROLE_FIELD_STAFF" in d.allowed_roles][:6]
+
+            doc_titles = [d.title for d in docs]
+            kb_excerpt = "\n\n".join(
+                f"【文档：{d.title}（分类：{d.category} · {d.version}）】\n{(d.summary or '')}\n{(d.content_text or '')[:700]}"
+                for d in docs
+            )[:4800]
 
         n_total = max(2, min(8, int(question_count)))
         n_short = 1 if (include_short_answer and n_total >= 3) else 0

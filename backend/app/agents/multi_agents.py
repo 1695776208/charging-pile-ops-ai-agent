@@ -167,14 +167,18 @@ class FaultDiagnosisAgent:
             sop_steps.extend(["1. 远程调取故障前后15分钟BMS/PCS运行日志", "2. 现场核查断路器、接触器与枪头物理状态", "3. 按设备手册执行复位自检并留存多角度照片"])
 
         rag_summary = "；".join([f"《{h['title']}》(相关度{h['score']})" for h in rag_hits]) if rag_hits else "常规设备运维规范"
+        rag_context = "\n\n".join(
+            f"【出处：《{h['title']}》 {h.get('version', '')} | {h.get('section_path', '')}】\n{h['snippet'][:700]}"
+            for h in rag_hits
+        ) or "暂无直接匹配知识库片段"
         fallback_analysis = (
             f"【根因诊断结论】针对设备({pile_asset_code or '未指定桩'})上报的「{fault_level}」级故障，结合知识库检索（{rag_summary}）"
             f"及站点健康画像（在线率 {mcp_health.get('online_rate_pct', 95)}%），最可能根因为：{root_causes[0]}；次要诱因：{root_causes[1]}。"
             f"建议立即按标准化SOP执行现场排查与核查。"
         )
         llm_res = await llm_gateway.generate(
-            system_prompt="你是充电桩与储能设备故障诊断专家。请用不超过180字的纯中文白话总结最可能根因和首要处置动作，严禁使用#、*、|、---等任何Markdown符号或表格。",
-            user_prompt=f"故障现象：{description}\n历史相似故障数：{len(hist_faults)}\n知识库片段：{[h['title'] for h in rag_hits]}",
+            system_prompt="你是充电桩与储能设备故障诊断专家。请严格结合提供的企业知识库父块原文（故障码、阈值、备件号、安全红线）用不超过220字的纯中文白话总结最可能根因和首要处置动作，标明参考出处，严禁使用#、*、|、---等任何Markdown符号或表格。",
+            user_prompt=f"故障现象：{description}\n历史相似故障数：{len(hist_faults)}\n\n企业知识库检索上下文：\n{rag_context}",
             fallback_text=fallback_analysis,
             agent_name="fault_diagnosis",
         )
@@ -312,9 +316,13 @@ class MaintenanceSuggestAgent:
             {"priority": "P2-本周优化", "action": f"当前处于{tariff['current_tier']}({tariff['current_slot']}, {tariff['current_price']}元/kWh)，建议在谷段窗口执行固件升级与预防性维护，避开尖峰放电套利时段", "expected_effect": f"减少运维期间营收损失约 {tariff['estimated_daily_arbitrage_cny']}元/日"},
         ]
         fallback = "；".join(f"[{a['priority']}] {a['action']}" for a in actions)
+        sop_context = "\n\n".join(
+            f"【SOP：《{h['title']}》 | {h.get('section_path', '')}】\n{h['snippet'][:600]}"
+            for h in rag_hits
+        ) or "暂无匹配 SOP"
         llm_res = await llm_gateway.generate(
-            system_prompt="你是光储充场站运维建议专家，用2-3句简洁纯中文总结最优先的运维动作，禁止使用#、*、|等Markdown符号。",
-            user_prompt=f"诊断背景：{diagnosis_summary} {context}\n气象：{weather['condition']} {weather['temperature_c']}℃\n路线：{route_hint}",
+            system_prompt="你是光储充场站运维建议专家，请结合提供的 SOP 知识库原文、实时气象与分时电价，用2-3句简洁纯中文总结最优先的运维动作，禁止使用#、*、|等Markdown符号。",
+            user_prompt=f"诊断背景：{diagnosis_summary} {context}\n气象：{weather['condition']} {weather['temperature_c']}℃\n路线：{route_hint}\n\nSOP知识库上下文：\n{sop_context}",
             fallback_text=fallback,
             agent_name="maintenance_suggest",
         )

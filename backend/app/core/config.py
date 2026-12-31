@@ -65,6 +65,28 @@ class Settings(BaseSettings):
     EMBEDDING_DIM: int = 1024
     RAG_VECTOR_WEIGHT: float = 0.72
     RAG_LEXICAL_WEIGHT: float = 0.28
+    RAG_RRF_K: int = 60
+    RAG_MIN_SCORE_THRESHOLD: float = 0.012
+    RAG_RERANK_ENABLED: bool = True
+    RAG_RERANK_API_BASE: str = "https://api.siliconflow.cn/v1"
+    RAG_RERANK_API_KEY: str = ""
+    RAG_RERANK_MODEL: str = "BAAI/bge-reranker-v2-m3"
+    RAG_RERANK_MIN_SCORE: float = 0.15
+    RAG_RERANK_TIMEOUT: float = 10.0
+    RAG_RERANK_TOP_N: int = 8
+    RAG_RERANK_MAX_CHARS: int = 1000
+    RAG_ADAPTIVE_ROUTING_ENABLED: bool = True
+    RAG_QUERY_CACHE_TTL_SECONDS: int = 120
+    RAG_BM25_CACHE_MAX_SNAPSHOTS: int = 16
+    RAG_INGEST_MAX_CONCURRENCY: int = 4
+
+    # MinerU Cloud v4 / Local CLI Document Parser (2C2G production defaults to cloud/auto with pdfplumber fallback)
+    MINERU_MODE: str = "auto"
+    MINERU_API_BASE: str = "https://mineru.net/api/v4"
+    MINERU_API_TOKEN: str = ""
+    MINERU_MODEL_VERSION: str = "vlm"
+    MINERU_CLI_PATH: str = "mineru"
+    MINERU_TIMEOUT_SECONDS: float = 120.0
 
     # LLM 主备双引擎配置 (主引擎: DeepSeek; 备用引擎: 智谱 GLM)
     LLM_PROVIDER: str = "deepseek"

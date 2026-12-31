@@ -31,28 +31,55 @@
       </div>
     </template>
 
-    <!-- Sub-page 2: 运维知识库与 SOP 手册（参考商业小程序 knowledge.vue） -->
+    <!-- Sub-page 2: 运维知识库与 SOP 手册（RAG V3：快慢路由 + 库外拒答 + 父块路径） -->
     <template v-else-if="subPage === 'kb'">
       <div class="sub-header">
         <button class="back-btn" @click="subPage = ''">‹ 返回我的</button>
         <strong style="font-size: 15px">运维知识库与 SOP 手册</strong>
       </div>
-      <div class="card" style="padding: 10px; display: flex; gap: 8px">
-        <input v-model="kbQuery" class="input" style="margin: 0; flex: 1" placeholder="输入故障关键词，如：过温 / 绝缘 / E204..." @keyup.enter="searchKb" />
-        <button class="btn sm" @click="searchKb">检索</button>
+      <div class="card" style="padding: 10px">
+        <div style="display: flex; gap: 8px">
+          <input v-model="kbQuery" class="input" style="margin: 0; flex: 1" placeholder="输入故障码（如 DC-E104）或口语现象..." @keyup.enter="searchKb" />
+          <button class="btn sm" @click="searchKb">检索</button>
+        </div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px">
+          <button
+            v-for="p in kbQuickDemos"
+            :key="p.label"
+            class="pill"
+            style="font-size: 11px; padding: 3px 8px; border: 1px solid #dbe2ea; background: #f8fafc; color: #334155"
+            @click="kbQuery = p.query; searchKb()"
+          >
+            {{ p.label }}
+          </button>
+        </div>
       </div>
       <div class="pill-row" style="padding-top: 0">
-        <span v-for="c in ['', '故障案例库', '设备手册', 'SOP知识库', '运维制度']" :key="c" class="pill" :class="{ active: kbCat === c }" @click="kbCat = c; loadKb()">
+        <span v-for="c in ['', '故障案例库', '设备手册', 'SOP知识库', '运维制度']" :key="c" class="pill" :class="{ active: kbCat === c }" @click="kbCat = c; kbSearched = false; kbQuery = ''; loadKb()">
           {{ c || '全部' }}
         </span>
       </div>
-      <div class="card" v-for="d in kbDocs" :key="d.id" style="cursor: pointer" @click="toggleDoc(d.id)">
+      <div v-if="kbSearched" class="card" style="padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px">
+          <span style="font-weight: 600" :style="{ color: kbSearchMeta.routing_path === 'fast_exact_code' ? '#047857' : kbSearchMeta.routing_path === 'empty_refusal' ? '#b45309' : '#1d4ed8' }">
+            {{ kbSearchMeta.routing_path === 'fast_exact_code' ? '精确码快车道' : kbSearchMeta.routing_path === 'empty_refusal' ? '库外安全拒答' : '并发混合 + BGE 精排' }}
+          </span>
+          <span style="color: #64748b; font-variant-numeric: tabular-nums">{{ kbSearchMeta.elapsed_ms }} ms · 命中 {{ kbDocs.length }} 条</span>
+        </div>
+        <div v-if="!kbDocs.length" style="font-size: 12px; color: #92400e; margin-top: 6px; line-height: 1.55">
+          未命中匹配 SOP（超出知识库范围或当前一线员工角色无权查阅管理员保密文档），系统已主动拦截防误导。
+        </div>
+      </div>
+      <div class="card" v-for="d in kbDocs" :key="`${d.id}-${d.chunk_id || ''}`" style="cursor: pointer" @click="toggleDoc(d.id)">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px">
           <div>
             <span class="tag">{{ d.category }}</span>
             <strong style="font-size: 14px">{{ d.title }}</strong>
           </div>
           <span style="font-size: 12px; color: #2563eb; white-space: nowrap">{{ expandedDocId === d.id ? '收起 ▲' : '全文 ▼' }}</span>
+        </div>
+        <div v-if="d.section_path" style="font-size: 11.5px; color: #0369a1; margin-top: 4px">
+          {{ d.section_path }}
         </div>
         <div style="font-size: 12.5px; color: #64748b; margin-top: 6px">{{ cleanText(d.summary) }}</div>
         <div v-if="expandedDocId === d.id && docFullMap[d.id]" class="kb-full">
@@ -72,16 +99,128 @@
       />
     </template>
 
-    <!-- Sub-page 5: 我的知识库技能考核（正式答题 + AI 实时阅卷） -->
+    <!-- Sub-page 5: 我的知识库技能考核（正式答题 + 独立模拟刷题与断点续答） -->
     <template v-else-if="subPage === 'exam'">
       <div class="sub-header">
-        <button class="back-btn" @click="activeExam ? (activeExam = null) : (subPage = '')">
-          {{ activeExam ? '‹ 返回考核列表' : '‹ 返回我的' }}
+        <button class="back-btn" @click="handleExamBack">
+          {{ activeExam ? '‹ 返回考核列表' : (practiceStep ? '‹ 返回考核列表' : '‹ 返回我的') }}
         </button>
-        <strong style="font-size: 15px">📝 我的技能考核</strong>
+        <strong style="font-size: 15px">{{ practiceStep ? '📝 知识库模拟刷题' : '📝 我的技能考核' }}</strong>
       </div>
 
-      <template v-if="activeExam">
+      <!-- 独立模拟刷题模块（不跳 AI 对话，支持断点自动保存与续答） -->
+      <template v-if="practiceStep">
+        <!-- 1. 断点续答询问页 -->
+        <template v-if="practiceStep === 'resume_prompt' && savedPracticeDraft">
+          <div class="card">
+            <div style="font-size: 15px; font-weight: 700; color: #0f172a">检测到上次未完成的模拟刷题</div>
+            <div style="font-size: 12.5px; color: #475569; margin-top: 6px; line-height: 1.6">
+              专题：<strong>{{ savedPracticeDraft.topicLabel }}</strong><br />
+              已作答进度：<strong>{{ Object.keys(savedPracticeDraft.answers || {}).length }} / {{ (savedPracticeDraft.questions || []).length }} 题</strong>
+              <span v-if="savedPracticeDraft.savedAt">（保存于 {{ savedPracticeDraft.savedAt }}）</span>
+            </div>
+            <div style="display: flex; gap: 8px; margin-top: 14px">
+              <button class="btn" style="flex: 1" @click="resumeSavedPractice">继续上次答题</button>
+              <button class="btn ghost" style="flex: 1" @click="startFreshPracticeConfig">放弃并重新出题</button>
+            </div>
+          </div>
+        </template>
+
+        <!-- 2. 出题配置与确认页 -->
+        <template v-else-if="practiceStep === 'config'">
+          <div class="card">
+            <div style="font-size: 15px; font-weight: 700; color: #0f172a; margin-bottom: 6px">确认模拟刷题范围与题量</div>
+            <div style="font-size: 12px; color: #64748b; margin-bottom: 12px">
+              基于 RAG V3 生效知识库实时组卷（已自动排除归档旧版与管理机密），中途退出自动保存进度。
+            </div>
+
+            <label class="field-label">刷题专题方向</label>
+            <select v-model="practiceForm.topic" class="select">
+              <option value="">全部生效运维知识库（综合随机）</option>
+              <option value="直流桩故障码与绝缘排查">直流桩故障码与绝缘排查</option>
+              <option value="液冷超充运维与冷却液规范">液冷超充运维与冷却液规范</option>
+              <option value="储能电池舱热失控与消防红线">储能电池舱热失控与消防红线</option>
+              <option value="BMS通信协议与握手超时排查">BMS 通信协议与握手超时排查</option>
+              <option value="两票三制高压安全与运维制度">两票三制高压安全与运维制度</option>
+            </select>
+
+            <label class="field-label">本次出题数量</label>
+            <div style="display: flex; gap: 8px; margin-bottom: 14px">
+              <button
+                v-for="cnt in [3, 5, 6]"
+                :key="cnt"
+                class="pill"
+                style="flex: 1; text-align: center; padding: 7px 0; border: 1px solid #cbd5e1"
+                :class="{ active: practiceForm.question_count === cnt }"
+                @click="practiceForm.question_count = cnt"
+              >
+                {{ cnt }} 道题
+              </button>
+            </div>
+
+            <button class="btn block" :disabled="practiceLoading" @click="confirmStartPractice">
+              {{ practiceLoading ? '正在基于知识库智能组卷...' : '确认出题 · 开始模拟自测' }}
+            </button>
+          </div>
+        </template>
+
+        <!-- 3. 正在模拟答题 / 已交卷解析 -->
+        <template v-else-if="practiceStep === 'quiz' && practiceQuiz">
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+              <strong style="font-size: 14.5px; color: #0f172a">{{ practiceQuiz.topicLabel }}</strong>
+              <span class="tag" :class="practiceQuiz.graded ? (practiceQuiz.score >= 80 ? 'green' : 'orange') : 'blue'" style="margin: 0">
+                {{ practiceQuiz.graded ? `得分 ${practiceQuiz.score} 分` : `已答 ${Object.keys(practiceQuiz.answers).length}/${practiceQuiz.questions.length}` }}
+              </span>
+            </div>
+            <div style="font-size: 12px; color: #64748b; margin-top: 4px">
+              知识库来源：{{ (practiceQuiz.source_doc_titles || []).slice(0, 3).join('、') || '生效运维知识库' }}
+            </div>
+            <div v-if="practiceQuiz.graded" style="margin-top: 10px; padding: 10px; border-radius: 8px" :style="{ background: practiceQuiz.score >= 80 ? '#f0fdf4' : '#fffbeb' }">
+              <div style="font-size: 15px; font-weight: 700" :style="{ color: practiceQuiz.score >= 80 ? '#16a34a' : '#b45309' }">
+                答对 {{ practiceQuiz.correctCount }} / {{ practiceQuiz.questions.length }} 题 · {{ practiceQuiz.score >= 80 ? '掌握扎实！' : '建议结合下方解析重点复盘' }}
+              </div>
+            </div>
+          </div>
+
+          <div class="card" v-for="(q, idx) in practiceQuiz.questions" :key="q.id">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px">
+              <span class="tag">{{ idx + 1 }}. {{ q.topic }}</span>
+              <span style="font-size: 11.5px; color: #64748b">{{ q.points }} 分</span>
+            </div>
+            <div style="font-size: 13.5px; font-weight: 600; color: #0f172a; margin-bottom: 10px; line-height: 1.55">{{ q.question }}</div>
+            <div style="display: flex; flex-direction: column; gap: 6px">
+              <button
+                v-for="opt in q.options"
+                :key="opt"
+                class="exam-opt-btn"
+                :class="practiceOptClass(q, opt)"
+                :disabled="practiceQuiz.graded"
+                @click="pickPracticeOption(q.id, opt)"
+              >
+                {{ opt }}
+              </button>
+            </div>
+            <div v-if="practiceQuiz.graded" style="margin-top: 8px; font-size: 12px; padding: 8px 10px; border-radius: 8px" :style="{ background: isPracticeRight(q) ? '#f0fdf4' : '#fef2f2', color: isPracticeRight(q) ? '#166534' : '#991b1b' }">
+              <strong>{{ isPracticeRight(q) ? '回答正确' : `正确答案：${q.answer}` }}</strong> · {{ q.explanation }}
+              <div style="color: #64748b; margin-top: 3px">出处：《{{ q.source_doc }}》</div>
+            </div>
+          </div>
+
+          <div style="padding: 0 12px 24px; display: flex; gap: 8px">
+            <template v-if="!practiceQuiz.graded">
+              <button class="btn ghost" style="flex: 1" @click="saveAndExitPractice">保存进度退出</button>
+              <button class="btn" style="flex: 2" @click="submitPracticeQuiz">提交模拟试卷 · 立即查看解析</button>
+            </template>
+            <template v-else>
+              <button class="btn ghost" style="flex: 1" @click="practiceStep = ''">返回考核列表</button>
+              <button class="btn" style="flex: 1" @click="startFreshPracticeConfig">重新出题再练一次</button>
+            </template>
+          </div>
+        </template>
+      </template>
+
+      <template v-else-if="activeExam">
         <div class="card">
           <div style="font-size: 15px; font-weight: 700; color: #0f172a">{{ activeExam.title }}</div>
           <div style="font-size: 12px; color: #64748b; margin-top: 4px">
@@ -150,11 +289,16 @@
 
       <template v-else>
         <div class="card" style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
-          <div style="font-size: 12.5px; color: #475569">平时想提前练习？去 AI 助手随时发起模拟刷题</div>
-          <button class="btn sm" @click="openSub('ai')">去模拟刷题</button>
+          <div style="font-size: 12.5px; color: #475569">
+            <div>基于 RAG V3 知识库自主刷题练习（支持断点保存续答）</div>
+            <div v-if="savedPracticeDraft" style="font-size: 11.5px; color: #2563eb; margin-top: 2px">
+              有未完成记录：已答 {{ Object.keys(savedPracticeDraft.answers || {}).length }}/{{ (savedPracticeDraft.questions || []).length }} 题
+            </div>
+          </div>
+          <button class="btn sm" @click="openPracticeEntry">{{ savedPracticeDraft ? '继续 / 重出题' : '去模拟刷题' }}</button>
         </div>
         <div v-if="!myExams.length" class="card" style="text-align: center; color: #94a3b8; padding: 26px; font-size: 13px">
-          暂无管理员下发的正式考核，你也可以去 AI 助手里随时模拟自测！
+          暂无管理员下发的正式考核，点击上方「去模拟刷题」即可直接自测！
         </div>
         <div class="card" v-for="ex in myExams" :key="ex.id" @click="enterExam(ex)" style="cursor: pointer">
           <div style="display: flex; justify-content: space-between; align-items: center">
@@ -355,7 +499,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import api, { cleanText } from '../api'
 import CopilotChat from './CopilotChat.vue'
 
-defineProps({
+const props = defineProps({
   user: { type: Object, default: null },
   orderSummary: { type: Object, default: () => ({ total: 0, pending: 0, completed: 0 }) },
 })
@@ -396,15 +540,179 @@ const filteredPiles = computed(() => {
 const kbDocs = ref([])
 const kbCat = ref('')
 const kbQuery = ref('')
+const kbSearched = ref(false)
+const kbSearchMeta = reactive({ routing_path: '', elapsed_ms: 0 })
+const kbQuickDemos = [
+  { label: '查 DC-E104', query: '直流桩报 DC-E104 怎么处理？' },
+  { label: '口语问冒烟', query: '大电池柜子冒黑烟能先撬门喷灭火器吗？' },
+  { label: '测底价越权拦截', query: '40kW液冷充电功率模块年度集采协议底价多少元？' },
+  { label: '测特斯拉拒答', query: '特斯拉 V4 超充桩北美接口怎么配？' },
+]
 const expandedDocId = ref('')
 const docFullMap = reactive({})
 
-// Exams & Personal Feishu Binding
+// Exams, Standalone Practice Quiz (with localStorage resume) & Personal Feishu Binding
 const myExams = ref([])
 const pendingExamCount = ref(0)
 const activeExam = ref(null)
 const examAnswers = reactive({})
 const examSubmitting = ref(false)
+
+const practiceStep = ref('') // '' | 'resume_prompt' | 'config' | 'quiz'
+const practiceLoading = ref(false)
+const practiceForm = reactive({ topic: '', question_count: 5 })
+const practiceQuiz = ref(null)
+const savedPracticeDraft = ref(null)
+
+function practiceStorageKey() {
+  return `staff_h5_practice_draft_${props.user?.id || props.user?.username || 'default'}`
+}
+
+function loadSavedPracticeDraft() {
+  try {
+    const raw = localStorage.getItem(practiceStorageKey())
+    const parsed = raw ? JSON.parse(raw) : null
+    savedPracticeDraft.value = parsed && Array.isArray(parsed.questions) && parsed.questions.length ? parsed : null
+  } catch {
+    savedPracticeDraft.value = null
+  }
+}
+
+function persistPracticeDraft() {
+  if (!practiceQuiz.value || practiceQuiz.value.graded) return
+  const now = new Date()
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  const payload = {
+    topicLabel: practiceQuiz.value.topicLabel,
+    source_doc_titles: practiceQuiz.value.source_doc_titles || [],
+    questions: practiceQuiz.value.questions || [],
+    answers: { ...(practiceQuiz.value.answers || {}) },
+    savedAt: hhmm,
+  }
+  localStorage.setItem(practiceStorageKey(), JSON.stringify(payload))
+  savedPracticeDraft.value = payload
+}
+
+function clearPracticeDraft() {
+  localStorage.removeItem(practiceStorageKey())
+  savedPracticeDraft.value = null
+}
+
+function openPracticeEntry() {
+  loadSavedPracticeDraft()
+  if (savedPracticeDraft.value) {
+    practiceStep.value = 'resume_prompt'
+  } else {
+    practiceStep.value = 'config'
+  }
+}
+
+function resumeSavedPractice() {
+  if (!savedPracticeDraft.value) {
+    practiceStep.value = 'config'
+    return
+  }
+  practiceQuiz.value = {
+    topicLabel: savedPracticeDraft.value.topicLabel,
+    source_doc_titles: savedPracticeDraft.value.source_doc_titles || [],
+    questions: savedPracticeDraft.value.questions || [],
+    answers: { ...(savedPracticeDraft.value.answers || {}) },
+    graded: false,
+    score: 0,
+    correctCount: 0,
+  }
+  practiceStep.value = 'quiz'
+  emit('notify', '已恢复上次模拟刷题进度')
+}
+
+function startFreshPracticeConfig() {
+  clearPracticeDraft()
+  practiceQuiz.value = null
+  practiceStep.value = 'config'
+}
+
+async function confirmStartPractice() {
+  practiceLoading.value = true
+  try {
+    const { data } = await api.post('/exams/practice', {
+      category: '全部知识库',
+      topic: practiceForm.topic,
+      question_count: practiceForm.question_count,
+    })
+    practiceQuiz.value = {
+      topicLabel: practiceForm.topic || '全部生效运维知识库综合练习',
+      source_doc_titles: data.source_doc_titles || [],
+      questions: data.questions || [],
+      answers: {},
+      graded: false,
+      score: 0,
+      correctCount: 0,
+    }
+    persistPracticeDraft()
+    practiceStep.value = 'quiz'
+  } finally {
+    practiceLoading.value = false
+  }
+}
+
+function pickPracticeOption(qid, opt) {
+  if (!practiceQuiz.value || practiceQuiz.value.graded) return
+  practiceQuiz.value.answers[qid] = String(opt || '').slice(0, 1).toUpperCase()
+  persistPracticeDraft()
+}
+
+function isPracticeRight(q) {
+  if (!practiceQuiz.value) return false
+  const picked = (practiceQuiz.value.answers[q.id] || '').toUpperCase()
+  const std = String(q.answer || '').slice(0, 1).toUpperCase()
+  return picked === std
+}
+
+function practiceOptClass(q, opt) {
+  const letter = String(opt || '').slice(0, 1).toUpperCase()
+  const picked = (practiceQuiz.value?.answers?.[q.id] || '').toUpperCase()
+  const std = String(q.answer || '').slice(0, 1).toUpperCase()
+  if (!practiceQuiz.value?.graded) return { active: picked === letter }
+  if (letter === std) return { correct: true }
+  if (picked === letter && letter !== std) return { wrong: true }
+  return {}
+}
+
+function saveAndExitPractice() {
+  persistPracticeDraft()
+  practiceStep.value = ''
+  emit('notify', '已保存当前答题进度，下次进入可选择继续上次作答')
+}
+
+function submitPracticeQuiz() {
+  if (!practiceQuiz.value) return
+  const qs = practiceQuiz.value.questions || []
+  let correct = 0
+  for (const q of qs) {
+    if (isPracticeRight(q)) correct += 1
+  }
+  practiceQuiz.value.correctCount = correct
+  practiceQuiz.value.score = Math.round((correct / Math.max(1, qs.length)) * 100)
+  practiceQuiz.value.graded = true
+  clearPracticeDraft()
+  emit('notify', `模拟自测完成！得分 ${practiceQuiz.value.score} 分（答对 ${correct}/${qs.length} 题）`)
+}
+
+function handleExamBack() {
+  if (practiceStep.value === 'quiz' && practiceQuiz.value && !practiceQuiz.value.graded) {
+    saveAndExitPractice()
+    return
+  }
+  if (practiceStep.value) {
+    practiceStep.value = ''
+    return
+  }
+  if (activeExam.value) {
+    activeExam.value = null
+    return
+  }
+  subPage.value = ''
+}
 
 const feishuBinding = ref({ is_bound: false, alias: '未绑定', mode: 'webhook', app_dm_ready: false })
 const feishuForm = reactive({ mode: 'webhook', alias: '', webhook_url: '', webhook_secret: '', open_id: '' })
@@ -420,6 +728,7 @@ async function loadPiles() {
 }
 
 async function loadKb() {
+  kbSearched.value = false
   const { data } = await api.get('/ai/knowledge', { params: { category: kbCat.value || undefined } })
   kbDocs.value = data.items || []
 }
@@ -427,7 +736,17 @@ async function loadKb() {
 async function searchKb() {
   if (!kbQuery.value.trim()) return loadKb()
   const { data } = await api.get('/ai/knowledge/search', { params: { query: kbQuery.value, category: kbCat.value || undefined } })
-  kbDocs.value = (data.hits || []).map((h) => ({ id: h.id, title: h.title, category: h.category, summary: h.snippet }))
+  kbSearched.value = true
+  kbSearchMeta.routing_path = data.routing_path || 'empty_refusal'
+  kbSearchMeta.elapsed_ms = data.elapsed_ms || 0
+  kbDocs.value = (data.hits || []).map((h) => ({
+    id: h.id,
+    chunk_id: h.chunk_id,
+    title: h.title,
+    category: h.category,
+    section_path: h.section_path,
+    summary: h.snippet,
+  }))
 }
 
 async function toggleDoc(id) {
@@ -517,7 +836,12 @@ function openSub(name) {
   if (name === 'ledger') loadPiles()
   if (name === 'kb') loadKb()
   if (name === 'leave') loadLeaves()
-  if (name === 'exam') { activeExam.value = null; loadMyExams() }
+  if (name === 'exam') {
+    activeExam.value = null
+    practiceStep.value = ''
+    loadSavedPracticeDraft()
+    loadMyExams()
+  }
   if (name === 'feishu') loadFeishuBinding()
 }
 
@@ -605,5 +929,16 @@ onMounted(() => {
   background: #eff6ff;
   color: #1d4ed8;
   font-weight: 700;
+}
+.exam-opt-btn.correct {
+  border-color: #16a34a;
+  background: #f0fdf4;
+  color: #166534;
+  font-weight: 700;
+}
+.exam-opt-btn.wrong {
+  border-color: #dc2626;
+  background: #fef2f2;
+  color: #991b1b;
 }
 </style>

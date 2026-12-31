@@ -53,8 +53,8 @@
         </a-radio-group>
       </div>
 
-      <a-row :gutter="12" align="bottom">
-        <a-col :xs="24" :md="6">
+      <a-row :gutter="[12, 12]" align="bottom">
+        <a-col :xs="24" :md="12" :xl="5">
           <div class="field-lbl">所属片区项目</div>
           <a-select
             v-model:value="form.project_id"
@@ -66,7 +66,7 @@
           </a-select>
         </a-col>
 
-        <a-col :xs="24" :md="8">
+        <a-col :xs="24" :md="12" :xl="7">
           <div class="field-lbl">目标场站（支持多选，自动同城派单不跨省）</div>
           <a-select
             v-model:value="form.station_ids"
@@ -79,7 +79,7 @@
           </a-select>
         </a-col>
 
-        <a-col :xs="12" :md="3">
+        <a-col :xs="12" :md="8" :xl="3">
           <div class="field-lbl">巡检频率</div>
           <a-select v-model:value="form.inspect_frequency" style="width: 100%">
             <a-select-option value="半月">每半月一次</a-select-option>
@@ -89,12 +89,12 @@
           </a-select>
         </a-col>
 
-        <a-col :xs="12" :md="3">
+        <a-col :xs="12" :md="8" :xl="4">
           <div class="field-lbl">计划执行日期</div>
-          <a-input v-model:value="form.schedule_date" type="date" />
+          <a-input v-model:value="form.schedule_date" type="date" style="width: 100%" />
         </a-col>
 
-        <a-col :xs="24" :md="4">
+        <a-col :xs="24" :md="8" :xl="5">
           <a-button type="primary" size="large" block :loading="generating" @click="generateThreePlans">
             ✨ 生成 3 套建议方案
           </a-button>

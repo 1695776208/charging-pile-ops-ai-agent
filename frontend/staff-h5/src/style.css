@@ -273,7 +273,7 @@ body {
 }
 .fab-btn {
   position: fixed;
-  bottom: 78px;
+  bottom: 136px;
   right: max(16px, calc(50% - 208px));
   height: 46px;
   padding: 0 18px;

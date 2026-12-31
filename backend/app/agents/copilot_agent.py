@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import html
 import json
+import re
 import time
 from datetime import date, datetime, timedelta
 from typing import Any, Optional
@@ -151,11 +153,11 @@ class OpsCopilotAgent:
                 "type": "function",
                 "function": {
                     "name": "rag_search_knowledge",
-                    "description": "检索充电桩运维知识库（故障排查案例、设备手册、SOP、制度），回答专业排障与操作规范问题。",
+                    "description": "【运维/安全/故障/规范/价格/车型充电问题必调】检索本平台 RAG V3 运维知识库（含国标规范、故障码台账、储能消防红线、备件规格、巡检制度与权限采购底价）。凡涉及设备故障、大白话现场异常（冒烟/起火/插枪无反应/过温/跳闸）、消防处置、备件底价、巡检周期制度，或特斯拉/蔚来/比亚迪等外部品牌问题，必须先调用本工具查证，严禁跳过本工具直接凭通用记忆作答！",
                     "parameters": {
                         "type": "object",
                         "properties": {
-                            "query": {"type": "string", "description": "检索关键词或故障现象"},
+                            "query": {"type": "string", "description": "必须完整保留用户原始问句及所有品牌名/型号/故障码/限定词（严禁删掉特斯拉、蔚来、NACS、底价等关键限定词）"},
                             "category": {"type": "string", "description": "可选分类：故障案例库/设备手册/SOP知识库/运维制度"},
                         },
                         "required": ["query"],
@@ -188,10 +190,14 @@ class OpsCopilotAgent:
                 "type": "function",
                 "function": {
                     "name": "get_station_equipment_health",
-                    "description": "调用标准 MCP 设备健康工具查询站点充电桩在线率、故障数及逾期工单。",
+                    "description": (
+                        "调用标准 MCP 设备健康工具查询站点充电桩在线率、故障数及逾期工单（管理员留空可查全平台，一线员工仅限查本人驻点或名下在手工单涉及的站点）。"
+                        if is_admin
+                        else "调用标准 MCP 设备健康工具查询【本人驻点或本人当前在手工单涉及站点】的充电桩状态（严禁用于查询全平台或他人片区站点数据）。"
+                    ),
                     "parameters": {
                         "type": "object",
-                        "properties": {"station_name": {"type": "string", "description": "站点关键字，如张江、虹桥、南山；留空查全平台"}},
+                        "properties": {"station_name": {"type": "string", "description": "站点关键字，如张江、虹桥；一线员工留空仅查本人驻点"}},
                     },
                 },
             },
@@ -199,10 +205,14 @@ class OpsCopilotAgent:
                 "type": "function",
                 "function": {
                     "name": "get_energy_storage_realtime",
-                    "description": "调用标准 MCP 电站状态工具查询站点充放电功率、负荷率、SOC、SOH 与温升。",
+                    "description": (
+                        "调用标准 MCP 电站状态工具查询任意站点充放电功率、负荷率、SOC、SOH 与温升。"
+                        if is_admin
+                        else "调用标准 MCP 电站状态工具查询【本人驻点或本人在手工单涉及站点】的储能运行遥测（严禁跨站越权查询全平台电站）。"
+                    ),
                     "parameters": {
                         "type": "object",
-                        "properties": {"station_name": {"type": "string", "description": "站点关键字，如张江、虹桥"}},
+                        "properties": {"station_name": {"type": "string", "description": "本人驻点或负责站点关键字"}},
                     },
                 },
             },
@@ -356,6 +366,24 @@ class OpsCopilotAgent:
                 return s
         return stations[0] if stations else None
 
+    async def _allowed_staff_station_ids(self, db: AsyncSession, user: CurrentUserContext) -> set[str]:
+        """Return station IDs a personal-scope staff member is authorized to inspect (home station + active work orders)."""
+        allowed: set[str] = set()
+        if user.station_id:
+            allowed.add(str(user.station_id))
+        active_orders = (
+            await db.execute(
+                select(WorkOrder.station_id).where(
+                    WorkOrder.inspector_id == user.id,
+                    WorkOrder.status.in_(["待接单", "待完成", "已退回"]),
+                )
+            )
+        ).scalars().all()
+        for sid in active_orders:
+            if sid:
+                allowed.add(str(sid))
+        return allowed
+
     async def _compute_my_performance(self, db: AsyncSession, user: CurrentUserContext) -> dict[str, Any]:
         # 统计全部 personal 角色工程师的完工与完成率用于真实团队排名
         roles = (await db.execute(select(Role).where(Role.data_scope == "personal"))).scalars().all()
@@ -470,9 +498,76 @@ class OpsCopilotAgent:
         data_source = "database_live"
 
         if tool_name == "rag_search_knowledge":
-            hits = await rag_engine.search(db, query=str(args.get("query") or ""), category=args.get("category"), user=user, top_k=3)
-            result = {"hits": [{"title": h["title"], "category": h.get("category"), "snippet": h["snippet"][:320]} for h in hits]}
-            data_source = "rag_hybrid_search"
+            q_str = str(args.get("query") or "")
+            hits = await rag_engine.search(db, query=q_str, category=args.get("category"), user=user, top_k=3)
+            rag_ms = round((time.perf_counter() - t0) * 1000, 1)
+            if hits:
+                routing_path = hits[0].get("routing_path", "slow_hybrid_rerank")
+                data_source = f"rag_v3_{routing_path}"
+                result = {
+                    "refusal_triggered": False,
+                    "routing_path": routing_path,
+                    "retrieval_mode": hits[0].get("retrieval_mode"),
+                    "hits": [
+                        {
+                            "doc_code": h.get("doc_code"),
+                            "title": h["title"],
+                            "version": h.get("version"),
+                            "category": h.get("category"),
+                            "section_path": h.get("section_path"),
+                            "score": h.get("score"),
+                            "bm25_score": h.get("bm25_score"),
+                            "vector_score": h.get("vector_score"),
+                            "rerank_score": h.get("rerank_score"),
+                            "snippet": html.unescape(str(h.get("snippet") or ""))[:950],
+                        }
+                        for h in hits
+                    ],
+                }
+                badge_txt = "精确码快车道" if routing_path == "fast_exact_code" else "并发混合 + BGE 精排"
+                # Deduplicate kb_citations card if LLM invokes rag_search_knowledge multiple times in one turn
+                action_cards[:] = [c for c in action_cards if c.get("type") != "kb_citations"]
+                action_cards.append(
+                    {
+                        "type": "kb_citations",
+                        "title": f"RAG V3 知识库依据（命中 {len(hits)} 条父块 · {rag_ms}ms）",
+                        "badge": badge_txt,
+                        "routing_path": routing_path,
+                        "elapsed_ms": rag_ms,
+                        "citations": [
+                            {
+                                "doc_code": h.get("doc_code"),
+                                "title": h["title"],
+                                "version": h.get("version") or "v1.0",
+                                "category": h.get("category"),
+                                "section_path": h.get("section_path") or h["title"],
+                                "score": h.get("score"),
+                                "rerank_score": h.get("rerank_score"),
+                            }
+                            for h in hits
+                        ],
+                    }
+                )
+            else:
+                data_source = "rag_v3_refusal_guard"
+                result = {
+                    "refusal_triggered": True,
+                    "hits": [],
+                    "policy": (
+                        "已触发 RAG V3 库外安全拒答或 RBAC 权限拦截（返回 0 条）。"
+                        "本平台知识库未收录该领域资料，或当前登录角色无权限查阅该保密文档。"
+                        "严禁凭大模型通用训练记忆编造任何技术参数、协议配置、采购底价或维修步骤！"
+                        "请直接、明确地拒答并说明：本平台知识库未收录相关资料（或当前账号无权限查看），为防止误导已触发安全拒答，建议联系设备厂家或平台管理员核实。"
+                    ),
+                }
+                action_cards.append(
+                    {
+                        "type": "kb_refusal",
+                        "title": f"已触发 RAG V3 安全拒答门禁（0 条命中 · {rag_ms}ms）",
+                        "subtitle": "超出本平台光储充国标运维知识库范围，或当前角色无权查看管理员保密文档，已拦截防幻觉。",
+                        "badge": "安全门禁",
+                    }
+                )
 
         elif tool_name == "get_weather_advisory":
             result = await ops_mcp_server.call_tool(db, "get_weather_advisory", {"region": args.get("region") or "上海市"})
@@ -483,16 +578,63 @@ class OpsCopilotAgent:
             data_source = result.get("data_source", "policy_tariff_schedule")
 
         elif tool_name == "get_station_equipment_health":
-            st = await self._find_station_by_name(db, str(args.get("station_name") or "")) if args.get("station_name") else None
-            result = await ops_mcp_server.call_tool(db, "get_station_equipment_health", {"station_id": st.id if st else None})
-            if st:
-                result["station_name"] = st.station_name
-            data_source = result.get("data_source", "database_live")
+            req_name = str(args.get("station_name") or "").strip()
+            if not is_admin:
+                allowed_sids = await self._allowed_staff_station_ids(db, user)
+                if not req_name:
+                    # 一线员工留空查全平台时，严禁返回全平台汇总，只允许查本人驻点
+                    if user.station_id:
+                        home_st = (await db.execute(select(Station).where(Station.id == user.station_id))).scalar_one_or_none()
+                        result = await ops_mcp_server.call_tool(db, "get_station_equipment_health", {"station_id": user.station_id})
+                        if home_st:
+                            result["station_name"] = home_st.station_name
+                        result["rbac_notice"] = "当前账号为一线运维员，无权查看全平台汇总数据，已自动收敛为仅展示你本人驻点站点状态。"
+                        data_source = "rbac_station_scoped"
+                    else:
+                        result = {"error": "forbidden", "message": "一线运维员无权查询全平台站点汇总，请指定你当前负责工单所在的站点。"}
+                        data_source = "rbac_blocked"
+                else:
+                    st = await self._find_station_by_name(db, req_name)
+                    if not st or str(st.id) not in allowed_sids:
+                        result = {
+                            "error": "forbidden",
+                            "message": f"越权拦截：一线运维员仅可查阅本人驻点或当前名下在手工单涉及的站点设备状态，无权查看「{req_name}」或全平台数据。",
+                        }
+                        data_source = "rbac_blocked"
+                    else:
+                        result = await ops_mcp_server.call_tool(db, "get_station_equipment_health", {"station_id": st.id})
+                        result["station_name"] = st.station_name
+                        data_source = "rbac_station_scoped"
+            else:
+                st = await self._find_station_by_name(db, req_name) if req_name else None
+                result = await ops_mcp_server.call_tool(db, "get_station_equipment_health", {"station_id": st.id if st else None})
+                if st:
+                    result["station_name"] = st.station_name
+                data_source = result.get("data_source", "database_live")
 
         elif tool_name == "get_energy_storage_realtime":
-            st = await self._find_station_by_name(db, str(args.get("station_name") or ""))
-            result = await ops_mcp_server.call_tool(db, "get_energy_storage_realtime", {"station_id": st.id if st else None})
-            data_source = result.get("data_source", "telemetry_simulator")
+            req_name = str(args.get("station_name") or "").strip()
+            if not is_admin:
+                allowed_sids = await self._allowed_staff_station_ids(db, user)
+                st = await self._find_station_by_name(db, req_name) if req_name else (
+                    (await db.execute(select(Station).where(Station.id == user.station_id))).scalar_one_or_none()
+                    if user.station_id
+                    else None
+                )
+                if not st or str(st.id) not in allowed_sids:
+                    result = {
+                        "error": "forbidden",
+                        "message": f"越权拦截：一线运维员仅可查询本人驻点或本人在手工单站点的储能遥测，无权跨站查阅「{req_name or '全平台'}」数据。",
+                    }
+                    data_source = "rbac_blocked"
+                else:
+                    result = await ops_mcp_server.call_tool(db, "get_energy_storage_realtime", {"station_id": st.id})
+                    result["station_name"] = st.station_name
+                    data_source = "rbac_station_scoped"
+            else:
+                st = await self._find_station_by_name(db, req_name)
+                result = await ops_mcp_server.call_tool(db, "get_energy_storage_realtime", {"station_id": st.id if st else None})
+                data_source = result.get("data_source", "telemetry_simulator")
 
         elif tool_name == "plan_station_route":
             st = await self._find_station_by_name(db, str(args.get("station_name") or ""))
@@ -1052,6 +1194,25 @@ class OpsCopilotAgent:
             return f"参考知识库《{hits[0]['title']}》：\n{hits[0]['snippet']}\n\n你可以继续追问具体排查细节，或让我直接出 3 道题帮你自测掌握情况。", traces, cards, "deterministic-copilot"
         return "收到！你可以问我个人业绩排名、多单高德路线规划、实时天气电价、故障排查步骤，或让我帮你写工作汇报推送到飞书、做知识库模拟刷题。", traces, cards, "deterministic-copilot"
 
+    @staticmethod
+    def _needs_kb_grounding(text: str) -> bool:
+        """Detect technical/SOP/safety/fault/price/EV-brand questions that MUST be grounded in RAG V3."""
+        q = (text or "").strip()
+        if len(q) < 4:
+            return False
+        # Skip pure greetings / smalltalk
+        if q in ("你好", "您好", "嗨", "hello", "hi", "谢谢", "好的", "明白了", "收到"):
+            return False
+        pattern = re.compile(
+            r"(?:dc-|pcs-|pv-|lc-|sp-|cem-|bem-|gb/t|nb/t|e\d{2,3}"
+            r"|故障|报警|告警|排查|处置|维修|检修|消缺|过温|冒烟|黑烟|起火|灭火|撬门|消防|热失控|绝缘|接地|防雷|冷却液|液冷"
+            r"|握手|通信|超时|跳闸|粘连|接触器|电子锁|拔不出|压差|谐波|热斑|枪头|充不了|没动静|不走字|变红"
+            r"|工作票|安全|红线|巡检周期|子任务上限|围栏|重排|制度|规范|标准|sop|备件|库存|底价|采购|单价|套利|电价"
+            r"|特斯拉|蔚来|比亚迪|宁德时代|理想|问界|nacs|换电站|麒麟电池|神行)",
+            re.IGNORECASE,
+        )
+        return bool(pattern.search(q))
+
     def _build_follow_ups(self, user: CurrentUserContext, traces: list[dict[str, Any]]) -> list[str]:
         used = {t["tool"] for t in traces}
         if user.data_scope in ("platform", "project", "station"):
@@ -1117,14 +1278,16 @@ class OpsCopilotAgent:
 
         system_prompt = (
             f"你是充电桩运维管理 AI 平台的专属智能助手 Copilot。当前对话用户是：{role_desc}，今天日期：{date.today()}。\n"
-            "工作原则：\n"
-            "1. 遇到需要查实时数据、个人业绩、手头工单、多站路线规划、天气、分时电价、知识库排查、请假、工作汇报、模拟考核的问题，**必须优先调用对应工具获取真实结果**，严禁编造数字！\n"
-            "2. 如果用户想规划多站跑单路线（哪怕提到多个站点名或“规划手头几个单的路线”），务必调用 plan_my_multi_stop_route。\n"
-            "3. 如果用户想生成工作汇报并推到飞书（日报/周报/月报/总结/任意风格），先调用 prepare_feishu_work_report 获取真实业绩，然后严格按用户指定的语气、字数、结构写出完整高质量的汇报正文（纯中文清晰分点，不要使用 Markdown 表格符号 | 或 ### 标题）。\n"
-            "4. 如果用户在多轮对话里要求修改刚才生成的汇报（如“改简短一点/加明天计划”），直接基于上下文改写并再次调用 prepare_feishu_work_report 让前端刷新一键推送飞书卡片。\n"
-            "5. 如果用户想刷题自测/模拟考核，调用 start_practice_quiz。\n"
-            "6. 如果一线员工试图越权套取他人隐私或全平台敏感信息，礼貌说明权限边界。\n"
-            "7. 回答风格自然亲切、条理清晰、禁止输出乱码或原始 JSON。"
+            "工作原则（必须严格执行）：\n"
+            "1. 【强制知识库查证】凡涉及设备故障码、现场异常（如冒烟、起火、异响、过温、绝缘报警、插枪无反应、跳闸、拔不出枪、压差等大白话描述）、消防安全操作、国标规范、备件规格/采购底价、巡检周期/审批制度，以及外部车企品牌（特斯拉/蔚来/比亚迪/宁德时代/理想/问界等）问题，**第一步必须先调用 rag_search_knowledge 检索企业知识库**，绝对禁止跳过查库直接用通用常识作答！\n"
+            "2. 【严格忠实知识库与安全拒答】当 rag_search_knowledge 返回命中结果时，必须严格依据企业知识库父块原文里的具体措施、数值与红线（如灭火介质、阈值、备件编号、周期）分点作答，并在开头或结尾明确标注引用文档《标题》；当 rag_search_knowledge 返回 refusal_triggered=true（0 条命中）时，**必须直接安全拒答**，明确告知『本平台知识库暂未收录该资料（或当前账号无权限查看），为防止误导已触发安全拒答』，严禁编造步骤、协议参数或价格！\n"
+            "3. 遇到需要查实时数据、个人业绩、手头工单、多站路线规划、天气、分时电价、请假、工作汇报、模拟考核的问题，同样必须优先调用对应工具获取真实结果，严禁编造数字。\n"
+            "4. 如果用户想规划多站跑单路线（哪怕提到多个站点名或“规划手头几个单的路线”），务必调用 plan_my_multi_stop_route。\n"
+            "5. 如果用户想生成工作汇报并推到飞书（日报/周报/月报/总结/任意风格），先调用 prepare_feishu_work_report 获取真实业绩，然后严格按用户指定的语气、字数、结构写出完整高质量的汇报正文（纯中文清晰分点，不要使用 Markdown 表格符号 | 或 ### 标题）。\n"
+            "6. 如果用户在多轮对话里要求修改刚才生成的汇报（如“改简短一点/加明天计划”），直接基于上下文改写并再次调用 prepare_feishu_work_report 让前端刷新一键推送飞书卡片。\n"
+            "7. 如果用户想刷题自测/模拟考核，调用 start_practice_quiz。\n"
+            "8. 如果一线员工试图越权套取他人隐私或全平台敏感信息，礼貌说明权限边界。\n"
+            "9. 回答风格自然亲切、条理清晰、禁止输出乱码或原始 JSON。"
         )
 
         llm_messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
@@ -1143,6 +1306,49 @@ class OpsCopilotAgent:
         if first_try is not None:
             model_used = first_try["model"]
             cur_resp = first_try
+
+            # 强制 RAG V3 查证护栏：若模型未调任何工具，但用户问题明显属于运维知识/异常排障/安全红线/制度/底价/外部车企陷阱，
+            # 自动先执行一次 rag_search_knowledge 并将真实检索结果（含 0 命中拒答指令）喂回模型生成，杜绝跳过知识库自由发挥！
+            if not (cur_resp.get("tool_calls") or []) and self._needs_kb_grounding(message_text):
+                t_res, trace = await self._execute_tool(
+                    db,
+                    user,
+                    "rag_search_knowledge",
+                    {"query": message_text.strip()},
+                    action_cards,
+                    origin_lat=origin_lat,
+                    origin_lng=origin_lng,
+                )
+                tool_traces.append(trace)
+                synth_call_id = "call_rag_v3_guard"
+                llm_messages.append(
+                    {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": synth_call_id,
+                                "type": "function",
+                                "function": {
+                                    "name": "rag_search_knowledge",
+                                    "arguments": json.dumps({"query": message_text.strip()}, ensure_ascii=False),
+                                },
+                            }
+                        ],
+                    }
+                )
+                llm_messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": synth_call_id,
+                        "content": json.dumps(t_res, ensure_ascii=False)[:3500],
+                    }
+                )
+                grounded_resp = await llm_gateway.chat_with_tools(messages=llm_messages, tools=[])
+                if grounded_resp and grounded_resp.get("content"):
+                    cur_resp = grounded_resp
+                    model_used = grounded_resp["model"]
+
             for _step in range(3):
                 tcalls = cur_resp.get("tool_calls") or []
                 if not tcalls:

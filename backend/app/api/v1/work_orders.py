@@ -5,7 +5,7 @@ from typing import Optional
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import desc, or_, select
+from sqlalchemy import desc, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -103,22 +103,67 @@ async def list_work_orders(
     time_status: Optional[str] = Query(default=None),
     project_id: Optional[str] = Query(default=None),
     station_id: Optional[str] = Query(default=None),
+    limit: Optional[int] = Query(default=None, ge=1, le=200, description="可选分页大小；配合 cursor 启用 O(log N) 游标分页"),
+    cursor: Optional[str] = Query(default=None, description="游标令牌：<created_at_iso>|<id>"),
     current_user: CurrentUserContext = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    stmt = apply_work_order_scope(select(WorkOrder), current_user)
+    base_stmt = apply_work_order_scope(select(WorkOrder), current_user)
     if order_type:
-        stmt = stmt.where(WorkOrder.order_type == order_type)
+        base_stmt = base_stmt.where(WorkOrder.order_type == order_type)
     if status:
-        stmt = stmt.where(WorkOrder.status == status)
+        base_stmt = base_stmt.where(WorkOrder.status == status)
     if time_status:
-        stmt = stmt.where(WorkOrder.time_status == time_status)
+        base_stmt = base_stmt.where(WorkOrder.time_status == time_status)
     if project_id:
-        stmt = stmt.where(WorkOrder.project_id == project_id)
+        base_stmt = base_stmt.where(WorkOrder.project_id == project_id)
     if station_id:
-        stmt = stmt.where(WorkOrder.station_id == station_id)
+        base_stmt = base_stmt.where(WorkOrder.station_id == station_id)
 
-    orders = (await db.execute(stmt.order_by(desc(WorkOrder.created_at)))).scalars().all()
+    # Keyset / Cursor Pagination path (avoids O(N) deep OFFSET scan on large tables)
+    if limit is not None and not keyword:
+        paged_stmt = base_stmt
+        if cursor:
+            try:
+                ts_str, cursor_id = cursor.split("|", 1)
+                cursor_ts = datetime.fromisoformat(ts_str)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail="无效的游标分页参数 cursor") from exc
+            paged_stmt = paged_stmt.where(
+                tuple_(WorkOrder.created_at, WorkOrder.id) < (cursor_ts, cursor_id)
+            )
+        rows = (
+            await db.execute(
+                paged_stmt.order_by(desc(WorkOrder.created_at), desc(WorkOrder.id)).limit(limit + 1)
+            )
+        ).scalars().all()
+        has_more = len(rows) > limit
+        page_orders = rows[:limit]
+        items = await _hydrate_work_orders(db, page_orders)
+        next_cursor = (
+            f"{page_orders[-1].created_at.isoformat()}|{page_orders[-1].id}"
+            if (has_more and page_orders and page_orders[-1].created_at)
+            else None
+        )
+        return {
+            "summary": {
+                "total": len(items),
+                "unassigned": sum(1 for it in items if it["status"] == "待派单"),
+                "pending": sum(1 for it in items if it["status"] in ("待派单", "待接单", "待完成", "已退回")),
+                "completed": sum(1 for it in items if it["status"] == "已完成"),
+                "overdue": sum(1 for it in items if it["time_status"] == "逾期" and it["status"] not in ("已完成", "已取消")),
+                "data_scope": current_user.data_scope,
+            },
+            "pagination": {
+                "mode": "keyset_cursor",
+                "limit": limit,
+                "has_more": has_more,
+                "next_cursor": next_cursor,
+            },
+            "items": items,
+        }
+
+    orders = (await db.execute(base_stmt.order_by(desc(WorkOrder.created_at), desc(WorkOrder.id)))).scalars().all()
     items = await _hydrate_work_orders(db, orders)
 
     if keyword:
@@ -146,6 +191,12 @@ async def list_work_orders(
             "completed": completed,
             "overdue": overdue,
             "data_scope": current_user.data_scope,
+        },
+        "pagination": {
+            "mode": "full",
+            "limit": limit,
+            "has_more": False,
+            "next_cursor": None,
         },
         "items": items,
     }

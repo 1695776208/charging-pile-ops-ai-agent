@@ -148,6 +148,10 @@ class WorkOrder(Base):
     __table_args__ = (
         Index("ix_work_order_status_time", "status", "time_status"),
         Index("ix_work_order_created_at", "created_at"),
+        Index("ix_wo_created_id", "created_at", "id"),
+        Index("ix_wo_proj_status_created_id", "project_id", "status", "created_at", "id"),
+        Index("ix_wo_inspector_status_created", "inspector_id", "status", "created_at"),
+        Index("ix_wo_station_created", "station_id", "created_at"),
     )
 
     id: Mapped[str] = mapped_column(GUID(), primary_key=True, default=new_uuid)
@@ -181,6 +185,10 @@ class WorkOrder(Base):
 
 class WorkOrderSubtask(Base):
     __tablename__ = "work_order_subtask"
+    __table_args__ = (
+        Index("ix_subtask_assignee_plan_status", "assignee_id", "plan_date", "status"),
+        Index("ix_subtask_wo_status", "work_order_id", "status"),
+    )
 
     id: Mapped[str] = mapped_column(GUID(), primary_key=True, default=new_uuid)
     work_order_id: Mapped[str] = mapped_column(GUID(), ForeignKey("work_order.id", ondelete="CASCADE"), index=True)
@@ -236,6 +244,10 @@ class InspectionItem(Base):
 # ============================================================
 class FaultReport(Base):
     __tablename__ = "fault_report"
+    __table_args__ = (
+        Index("ix_fault_proj_status_created", "project_id", "status", "created_at"),
+        Index("ix_fault_station_level_created", "station_id", "fault_level", "created_at"),
+    )
 
     id: Mapped[str] = mapped_column(GUID(), primary_key=True, default=new_uuid)
     fault_no: Mapped[str] = mapped_column(String(64), unique=True, index=True)
@@ -294,6 +306,9 @@ class AssetLedger(Base):
 
 class Message(Base):
     __tablename__ = "message"
+    __table_args__ = (
+        Index("ix_msg_user_read_created", "user_id", "is_read", "created_at"),
+    )
 
     id: Mapped[str] = mapped_column(GUID(), primary_key=True, default=new_uuid)
     user_id: Mapped[str] = mapped_column(GUID(), ForeignKey("user.id"), index=True)
@@ -422,6 +437,10 @@ class AIKnowledgeBase(Base):
     content_text: Mapped[str] = mapped_column(Text, default="")
     summary: Mapped[str] = mapped_column(Text, default="")
     chunks_json: Mapped[list] = mapped_column(JSONType, default=list)
+    parent_chunks_json: Mapped[list] = mapped_column(JSONType, default=list)
+    content_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    parser_engine: Mapped[str] = mapped_column(String(64), default="native_markdown")
+    status: Mapped[str] = mapped_column(String(24), default="active", index=True)
     dept_scope: Mapped[str] = mapped_column(String(64), default="all")
     project_id: Mapped[Optional[str]] = mapped_column(GUID(), nullable=True, index=True)
     allowed_roles: Mapped[list] = mapped_column(JSONType, default=list)
@@ -429,6 +448,36 @@ class AIKnowledgeBase(Base):
     uploaded_by: Mapped[Optional[str]] = mapped_column(GUID(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now)
+
+
+class AIKnowledgeIngestTask(Base):
+    """异步文档解析与向量化入库任务状态机 (queued -> parsing -> chunking -> indexing -> active/failed)."""
+
+    __tablename__ = "ai_knowledge_ingest_task"
+
+    id: Mapped[str] = mapped_column(GUID(), primary_key=True, default=new_uuid)
+    filename: Mapped[str] = mapped_column(String(255))
+    title: Mapped[str] = mapped_column(String(255))
+    category: Mapped[str] = mapped_column(String(64), default="设备手册")
+    dept_scope: Mapped[str] = mapped_column(String(64), default="all")
+    file_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    content_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    # queued | parsing | chunking | indexing | active | deduplicated | failed
+    status: Mapped[str] = mapped_column(String(24), default="queued", index=True)
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    stage_message: Mapped[str] = mapped_column(String(255), default="已入队，等待后台解析")
+    doc_id: Mapped[Optional[str]] = mapped_column(GUID(), nullable=True, index=True)
+    doc_code: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    parser_engine: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    parent_chunk_count: Mapped[int] = mapped_column(Integer, default=0)
+    chunk_count: Mapped[int] = mapped_column(Integer, default=0)
+    table_count: Mapped[int] = mapped_column(Integer, default=0)
+    vector_synced: Mapped[bool] = mapped_column(Boolean, default=False)
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_by: Mapped[Optional[str]] = mapped_column(GUID(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
 
 class AIReport(Base):

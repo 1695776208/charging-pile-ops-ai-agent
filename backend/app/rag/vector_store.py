@@ -152,6 +152,7 @@ def _ensure_collection_sync() -> None:
 def _doc_rows(doc: AIKnowledgeBase, vectors: list[list[float]], chunks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     roles = doc.allowed_roles or []
     roles_tag = "," + ",".join(str(r).strip() for r in roles if str(r).strip()) + "," if roles else ""
+    doc_status = str(getattr(doc, "status", "active") or "active")
     rows: list[dict[str, Any]] = []
     for ch, vec in zip(chunks, vectors):
         chunk_id = str(ch.get("chunk_id") or "chunk-1")
@@ -165,7 +166,11 @@ def _doc_rows(doc: AIKnowledgeBase, vectors: list[list[float]], chunks: list[dic
                 "title": str(doc.title or ""),
                 "category": str(doc.category or ""),
                 "version": str(doc.version or "v1.0"),
+                "status": doc_status,
                 "chunk_id": chunk_id,
+                "parent_id": str(ch.get("parent_id") or ""),
+                "section_path": str(ch.get("section_path") or doc.title or "")[:500],
+                "chunk_type": str(ch.get("chunk_type") or "prose")[:32],
                 "text": str(ch.get("text") or "")[:4000],
                 "summary": str(doc.summary or "")[:1000],
                 "project_id": str(doc.project_id or ""),
@@ -260,12 +265,15 @@ def _search_sync(
     limit: int,
     category: Optional[str] = None,
     user: Optional[CurrentUserContext] = None,
+    include_archived: bool = False,
 ) -> list[dict[str, Any]]:
     global last_error
     try:
         _ensure_collection_sync()
         q_vec = _encode_sync([query])[0]
         filters: list[str] = []
+        if not include_archived:
+            filters.append('(status == "active" or status == "")')
         if category:
             filters.append(f'category == "{_esc(category)}"')
         if user and user.data_scope != DATA_SCOPE_PLATFORM:
@@ -286,7 +294,11 @@ def _search_sync(
                 "title",
                 "category",
                 "version",
+                "status",
                 "chunk_id",
+                "parent_id",
+                "section_path",
+                "chunk_type",
                 "text",
                 "summary",
                 "project_id",
@@ -305,7 +317,11 @@ def _search_sync(
                         "title": str(entity.get("title") or ""),
                         "category": str(entity.get("category") or ""),
                         "version": str(entity.get("version") or "v1.0"),
+                        "status": str(entity.get("status") or "active"),
                         "chunk_id": str(entity.get("chunk_id") or ""),
+                        "parent_id": str(entity.get("parent_id") or ""),
+                        "section_path": str(entity.get("section_path") or ""),
+                        "chunk_type": str(entity.get("chunk_type") or "prose"),
                         "text": str(entity.get("text") or ""),
                         "summary": str(entity.get("summary") or ""),
                         "project_id": str(entity.get("project_id") or ""),
@@ -377,8 +393,16 @@ async def search(
     limit: int = 12,
     category: Optional[str] = None,
     user: Optional[CurrentUserContext] = None,
+    include_archived: bool = False,
 ) -> list[dict[str, Any]]:
-    return await asyncio.to_thread(_search_sync, query, limit=limit, category=category, user=user)
+    return await asyncio.to_thread(
+        _search_sync,
+        query,
+        limit=limit,
+        category=category,
+        user=user,
+        include_archived=include_archived,
+    )
 
 
 async def status() -> dict[str, Any]:

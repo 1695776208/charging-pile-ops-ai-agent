@@ -9,9 +9,11 @@ COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 
 COPY app /app/app
+COPY scripts /app/scripts
+COPY evals /app/evals
 COPY tests /app/tests
 
-RUN mkdir -p /app/data/uploads /app/data/reports
+RUN mkdir -p /app/data/uploads /app/data/reports /app/data/mineru_cache
 EXPOSE 8000
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]

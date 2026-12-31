@@ -1,0 +1,90 @@
+{
+  "dataset": {
+    "work_order_rows": 100000,
+    "work_order_subtask_rows": 100000,
+    "fault_report_rows": 50000,
+    "seed_time_sec": 0.86
+  },
+  "equivalence_verified": {
+    "global_offset_vs_cursor_exact_match": true,
+    "scoped_offset_vs_cursor_exact_match": true
+  },
+  "cursor_vs_offset_speedup": {
+    "global_page_4001": {
+      "offset_ms": 3.278,
+      "cursor_ms": 0.014,
+      "speedup_x": 234.1
+    },
+    "scoped_page_201": {
+      "offset_ms": 0.138,
+      "cursor_ms": 0.015,
+      "speedup_x": 9.2
+    }
+  },
+  "benchmarks": [
+    {
+      "query": "Q1. 项目+状态筛选最新20条工单 (最左前缀+消filesort)",
+      "before_median_ms": 10.666,
+      "after_median_ms": 0.016,
+      "speedup_x": 666.6,
+      "before_plan": "SEARCH work_order USING INDEX ix_legacy_wo_status (status=?) | USE TEMP B-TREE FOR ORDER BY",
+      "after_plan": "SEARCH work_order USING INDEX ix_wo_proj_status_created_id (project_id=? AND status=?)"
+    },
+    {
+      "query": "Q2. 员工端H5「我的待办工单」按时间倒序Top20",
+      "before_median_ms": 6.932,
+      "after_median_ms": 0.006,
+      "speedup_x": 1155.3,
+      "before_plan": "SEARCH work_order USING INDEX ix_legacy_wo_insp (inspector_id=?) | USE TEMP B-TREE FOR ORDER BY",
+      "after_plan": "SEARCH work_order USING INDEX ix_wo_inspector_status_created (inspector_id=? AND status=?)"
+    },
+    {
+      "query": "Q3. 单人单日工单负荷统计 (排班硬约束覆盖索引)",
+      "before_median_ms": 4.82,
+      "after_median_ms": 0.005,
+      "speedup_x": 964.0,
+      "before_plan": "SEARCH work_order_subtask USING INDEX ix_legacy_sub_assignee (assignee_id=?)",
+      "after_plan": "SEARCH work_order_subtask USING COVERING INDEX ix_subtask_assignee_plan_status (assignee_id=? AND plan_date=? AND status=?)"
+    },
+    {
+      "query": "Q4. 场站危急故障历史倒序Top20",
+      "before_median_ms": 2.987,
+      "after_median_ms": 0.005,
+      "speedup_x": 597.4,
+      "before_plan": "SEARCH fault_report USING INDEX ix_legacy_flt_station (station_id=?) | USE TEMP B-TREE FOR ORDER BY",
+      "after_plan": "SEARCH fault_report USING INDEX ix_fault_station_level_created (station_id=? AND fault_level=?)"
+    },
+    {
+      "query": "Q5-A. 深分页旧方案: 全量第4001页 (OFFSET 80000 LIMIT 20)",
+      "before_median_ms": 84.297,
+      "after_median_ms": 3.278,
+      "speedup_x": 25.7,
+      "before_plan": "SCAN work_order | USE TEMP B-TREE FOR ORDER BY",
+      "after_plan": "SCAN work_order USING INDEX ix_wo_created_id"
+    },
+    {
+      "query": "Q5-B. 深分页新方案: 全量第4001页 Keyset游标分页 (行值元组比较)",
+      "before_median_ms": 14.129,
+      "after_median_ms": 0.014,
+      "speedup_x": 1009.2,
+      "before_plan": "SCAN work_order | USE TEMP B-TREE FOR ORDER BY",
+      "after_plan": "SEARCH work_order USING INDEX ix_wo_created_id ((created_at,id)<(?,?))"
+    },
+    {
+      "query": "Q6-A. 项目内深分页旧方案 (OFFSET 4000 LIMIT 20)",
+      "before_median_ms": 12.244,
+      "after_median_ms": 0.138,
+      "speedup_x": 88.7,
+      "before_plan": "SEARCH work_order USING INDEX ix_legacy_wo_status (status=?) | USE TEMP B-TREE FOR ORDER BY",
+      "after_plan": "SEARCH work_order USING INDEX ix_wo_proj_status_created_id (project_id=? AND status=?)"
+    },
+    {
+      "query": "Q6-B. 项目内深分页新方案 Keyset游标分页 (行值元组比较)",
+      "before_median_ms": 10.047,
+      "after_median_ms": 0.015,
+      "speedup_x": 669.8,
+      "before_plan": "SEARCH work_order USING INDEX ix_legacy_wo_status (status=?) | USE TEMP B-TREE FOR ORDER BY",
+      "after_plan": "SEARCH work_order USING INDEX ix_wo_proj_status_created_id (project_id=? AND status=? AND (created_at,id)<(?,?))"
+    }
+  ]
+}

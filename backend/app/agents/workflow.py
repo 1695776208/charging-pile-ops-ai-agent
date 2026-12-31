@@ -5,10 +5,11 @@ import time
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, TypedDict
 
-from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from sqlalchemy import select
+
+from app.agents.checkpointer import PersistentCheckpointerManager
 
 from app.agents.llm_client import clean_plain_text, llm_gateway
 from app.agents.multi_agents import (
@@ -951,34 +952,85 @@ def build_replan_graph(checkpointer):
 
 class MaintenanceWorkflowRunner:
     def __init__(self) -> None:
-        self.checkpointer = MemorySaver()
-        self.main_graph = build_maintenance_graph(self.checkpointer)
-        self.replan_graph = build_replan_graph(self.checkpointer)
+        self._ckpt_mgr = PersistentCheckpointerManager()
+        self._compiled_saver: Any = None
+        self.main_graph: Any = None
+        self.replan_graph: Any = None
         self._active_mode: dict[str, str] = {}  # task_id -> "main" | "replan"
         self._active_thread: dict[str, str] = {}
 
+    async def _ensure_graphs(self) -> tuple[Any, Any]:
+        saver = await self._ckpt_mgr.get_saver()
+        if saver is not self._compiled_saver or self.main_graph is None or self.replan_graph is None:
+            self.main_graph = build_maintenance_graph(saver)
+            self.replan_graph = build_replan_graph(saver)
+            self._compiled_saver = saver
+        return self.main_graph, self.replan_graph
+
+    async def close(self) -> None:
+        await self._ckpt_mgr.close()
+        self._compiled_saver = None
+        self.main_graph = None
+        self.replan_graph = None
+
+    def checkpointer_status(self) -> dict[str, Any]:
+        return self._ckpt_mgr.status()
+
     async def start_workflow(self, task_id: str) -> dict[str, Any]:
+        main_graph, _ = await self._ensure_graphs()
         self._active_mode[task_id] = "main"
         thread_id = f"main-{task_id}"
         self._active_thread[task_id] = thread_id
         config = {"configurable": {"thread_id": thread_id}}
-        result = await self.main_graph.ainvoke({"task_id": task_id, "status": "created"}, config=config)
+        result = await main_graph.ainvoke({"task_id": task_id, "status": "created"}, config=config)
         return result
 
-    async def confirm_workflow(self, task_id: str, confirmation: dict[str, Any]) -> dict[str, Any]:
-        # Try live LangGraph resume first; if server restarted & RAM checkpoint was cleared, dispatch cleanly from DB
+    async def _resolve_resume_candidates(self, task_id: str) -> list[tuple[str, str]]:
+        """Build ordered `(mode, thread_id)` candidates so resume works natively even after server restart."""
+        candidates: list[tuple[str, str]] = []
         if task_id in self._active_thread:
+            candidates.append((self._active_mode.get(task_id, "main"), self._active_thread[task_id]))
+
+        async with database.AsyncSessionLocal() as db:
+            task = (await db.execute(select(AIAgentTask).where(AIAgentTask.id == task_id))).scalar_one_or_none()
+            if task and int(task.replan_count or 0) > 0:
+                replan_tid = f"replan-{task_id}-{int(task.replan_count)}"
+                if ("replan", replan_tid) not in candidates:
+                    candidates.append(("replan", replan_tid))
+                # Also check replan_count + 1 in case interrupt occurred before replan_count flushed
+                replan_tid_next = f"replan-{task_id}-{int(task.replan_count) + 1}"
+                if ("replan", replan_tid_next) not in candidates:
+                    candidates.append(("replan", replan_tid_next))
+
+        main_tid = f"main-{task_id}"
+        if ("main", main_tid) not in candidates:
+            candidates.append(("main", main_tid))
+        return candidates
+
+    async def confirm_workflow(self, task_id: str, confirmation: dict[str, Any]) -> dict[str, Any]:
+        main_graph, replan_graph = await self._ensure_graphs()
+
+        # 1. Native LangGraph resume from durable disk/Postgres Checkpointer (survives process restart!)
+        for mode, thread_id in await self._resolve_resume_candidates(task_id):
+            graph = replan_graph if mode == "replan" else main_graph
+            config = {"configurable": {"thread_id": thread_id}}
             try:
-                mode = self._active_mode.get(task_id, "main")
-                graph = self.replan_graph if mode == "replan" else self.main_graph
-                thread_id = self._active_thread[task_id]
-                config = {"configurable": {"thread_id": thread_id}}
+                snapshot = await graph.aget_state(config)
+                has_pending = bool(snapshot and (snapshot.next or snapshot.tasks))
+                if not has_pending:
+                    continue
                 result = await graph.ainvoke(Command(resume=confirmation), config=config)
                 if result and result.get("dispatch_result"):
+                    result["dispatch_result"]["resumed_via"] = "persistent_checkpointer"
+                    result["dispatch_result"]["checkpointer_backend"] = self._ckpt_mgr.status().get("backend")
+                    result["dispatch_result"]["thread_id"] = thread_id
+                    return result
+                if result and not confirmation.get("approved"):
                     return result
             except Exception:
-                pass
+                continue
 
+        # 2. Secondary safety net: dispatch from business DB snapshot if checkpoint was purged
         async with database.AsyncSessionLocal() as db:
             task = (await db.execute(select(AIAgentTask).where(AIAgentTask.id == task_id))).scalar_one_or_none()
             if not task:
@@ -992,9 +1044,11 @@ class MaintenanceWorkflowRunner:
             fallback_order_type=payload.get("order_type", "巡视"),
             fallback_project_id=task.project_id or "",
         )
+        dispatch_res["resumed_via"] = "db_snapshot_fallback"
         return {"status": "completed", "dispatch_result": dispatch_res}
 
     async def trigger_replan(self, task_id: str, event: dict[str, Any]) -> dict[str, Any]:
+        _, replan_graph = await self._ensure_graphs()
         # Hydrate prior state from DB snapshot so replan works even after restart
         async with database.AsyncSessionLocal() as db:
             task = (await db.execute(select(AIAgentTask).where(AIAgentTask.id == task_id))).scalar_one_or_none()
@@ -1049,7 +1103,7 @@ class MaintenanceWorkflowRunner:
         replan_thread = f"replan-{task_id}-{seed_state['replan_count'] + 1}"
         self._active_thread[task_id] = replan_thread
         config = {"configurable": {"thread_id": replan_thread}}
-        result = await self.replan_graph.ainvoke(seed_state, config=config)
+        result = await replan_graph.ainvoke(seed_state, config=config)
         return result
 
 

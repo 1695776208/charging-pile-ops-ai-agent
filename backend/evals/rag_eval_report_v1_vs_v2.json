@@ -1,0 +1,142 @@
+{
+  "corpus_stats": {
+    "total_documents": 22,
+    "v1_total_chunks": 67,
+    "v2_total_parent_chunks": 77,
+    "v2_total_child_chunks": 184,
+    "v2_parser_engines": {
+      "mineru_cloud_v4": 5,
+      "python_docx_structured": 3,
+      "openpyxl_table_md": 3,
+      "native_markdown": 11
+    },
+    "v2_retrieval_modes": {
+      "bm25_rerank": 40,
+      "bm25_parent": 2,
+      "empty_refusal": 8
+    }
+  },
+  "v1_baseline": {
+    "total_cases": 50,
+    "overall_hit1_pct": 72.0,
+    "overall_hit3_pct": 82.0,
+    "overall_fact_pass_pct": 66.0,
+    "overall_mrr": 0.7567,
+    "p50_ms": 5.6,
+    "p95_ms": 6.5,
+    "by_group": {
+      "exact_code": {
+        "count": 12,
+        "hit1_pct": 75.0,
+        "hit3_pct": 91.7,
+        "fact_pass_pct": 83.3,
+        "mrr": 0.8055
+      },
+      "table_lookup": {
+        "count": 12,
+        "hit1_pct": 91.7,
+        "hit3_pct": 100.0,
+        "fact_pass_pct": 66.7,
+        "mrr": 0.9444
+      },
+      "multi_hop": {
+        "count": 12,
+        "hit1_pct": 91.7,
+        "hit3_pct": 100.0,
+        "fact_pass_pct": 75.0,
+        "mrr": 0.9583
+      },
+      "version_control": {
+        "count": 2,
+        "hit1_pct": 0.0,
+        "hit3_pct": 0.0,
+        "fact_pass_pct": 0.0,
+        "mrr": 0.0
+      },
+      "rbac_deny": {
+        "count": 4,
+        "hit1_pct": 100.0,
+        "hit3_pct": 100.0,
+        "fact_pass_pct": 100.0,
+        "mrr": 1.0
+      },
+      "rbac_allow": {
+        "count": 2,
+        "hit1_pct": 50.0,
+        "hit3_pct": 100.0,
+        "fact_pass_pct": 100.0,
+        "mrr": 0.6666
+      },
+      "out_of_domain": {
+        "count": 6,
+        "hit1_pct": 0.0,
+        "hit3_pct": 0.0,
+        "fact_pass_pct": 0.0,
+        "mrr": 0.0
+      }
+    }
+  },
+  "v2_rag20": {
+    "total_cases": 50,
+    "overall_hit1_pct": 100.0,
+    "overall_hit3_pct": 100.0,
+    "overall_fact_pass_pct": 100.0,
+    "overall_mrr": 1.0,
+    "p50_ms": 589.3,
+    "p95_ms": 741.7,
+    "by_group": {
+      "exact_code": {
+        "count": 12,
+        "hit1_pct": 100.0,
+        "hit3_pct": 100.0,
+        "fact_pass_pct": 100.0,
+        "mrr": 1.0
+      },
+      "table_lookup": {
+        "count": 12,
+        "hit1_pct": 100.0,
+        "hit3_pct": 100.0,
+        "fact_pass_pct": 100.0,
+        "mrr": 1.0
+      },
+      "multi_hop": {
+        "count": 12,
+        "hit1_pct": 100.0,
+        "hit3_pct": 100.0,
+        "fact_pass_pct": 100.0,
+        "mrr": 1.0
+      },
+      "version_control": {
+        "count": 2,
+        "hit1_pct": 100.0,
+        "hit3_pct": 100.0,
+        "fact_pass_pct": 100.0,
+        "mrr": 1.0
+      },
+      "rbac_deny": {
+        "count": 4,
+        "hit1_pct": 100.0,
+        "hit3_pct": 100.0,
+        "fact_pass_pct": 100.0,
+        "mrr": 1.0
+      },
+      "rbac_allow": {
+        "count": 2,
+        "hit1_pct": 100.0,
+        "hit3_pct": 100.0,
+        "fact_pass_pct": 100.0,
+        "mrr": 1.0
+      },
+      "out_of_domain": {
+        "count": 6,
+        "hit1_pct": 100.0,
+        "hit3_pct": 100.0,
+        "fact_pass_pct": 100.0,
+        "mrr": 1.0
+      }
+    }
+  },
+  "v1_failed_count": 17,
+  "v2_failed_count": 0,
+  "v2_failed_cases": []
+}

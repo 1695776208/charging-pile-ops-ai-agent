@@ -107,6 +107,49 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 async def init_db() -> None:
     import app.models  # noqa: F401 - register all ORM models
+    from sqlalchemy import text
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # Lightweight additive migration for existing SQLite / PostgreSQL databases
+        dialect = conn.dialect.name
+        new_kb_cols = [
+            ("parent_chunks_json", "JSON" if dialect == "sqlite" else "JSONB", "'[]'"),
+            ("content_hash", "VARCHAR(64)", "NULL"),
+            ("parser_engine", "VARCHAR(64)", "'native_markdown'"),
+            ("status", "VARCHAR(24)", "'active'"),
+        ]
+        existing_cols: set[str] = set()
+        if dialect == "sqlite":
+            res = await conn.execute(text("PRAGMA table_info(ai_knowledge_base)"))
+            existing_cols = {str(r[1]) for r in res.fetchall()}
+        else:
+            res = await conn.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name = 'ai_knowledge_base'"
+                )
+            )
+            existing_cols = {str(r[0]) for r in res.fetchall()}
+
+        for col_name, col_type, col_default in new_kb_cols:
+            if col_name not in existing_cols:
+                default_sql = "" if col_default == "NULL" else f" DEFAULT {col_default}"
+                await conn.execute(
+                    text(f"ALTER TABLE ai_knowledge_base ADD COLUMN {col_name} {col_type}{default_sql}")
+                )
+
+        # Ensure production composite indexes exist on pre-existing databases
+        composite_indexes = [
+            "CREATE INDEX IF NOT EXISTS ix_wo_created_id ON work_order (created_at, id)",
+            "CREATE INDEX IF NOT EXISTS ix_wo_proj_status_created_id ON work_order (project_id, status, created_at, id)",
+            "CREATE INDEX IF NOT EXISTS ix_wo_inspector_status_created ON work_order (inspector_id, status, created_at)",
+            "CREATE INDEX IF NOT EXISTS ix_wo_station_created ON work_order (station_id, created_at)",
+            "CREATE INDEX IF NOT EXISTS ix_subtask_assignee_plan_status ON work_order_subtask (assignee_id, plan_date, status)",
+            "CREATE INDEX IF NOT EXISTS ix_subtask_wo_status ON work_order_subtask (work_order_id, status)",
+            "CREATE INDEX IF NOT EXISTS ix_fault_proj_status_created ON fault_report (project_id, status, created_at)",
+            "CREATE INDEX IF NOT EXISTS ix_fault_station_level_created ON fault_report (station_id, fault_level, created_at)",
+            "CREATE INDEX IF NOT EXISTS ix_msg_user_read_created ON message (user_id, is_read, created_at)",
+        ]
+        for idx_sql in composite_indexes:
+            await conn.execute(text(idx_sql))

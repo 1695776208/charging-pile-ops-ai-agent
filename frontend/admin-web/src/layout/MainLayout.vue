@@ -69,9 +69,13 @@
 
           <span class="scope-pill">{{ scopeLabel }}</span>
 
-          <a-badge :count="auth.unreadMessages" :offset="[-2, 4]">
-            <BellOutlined style="font-size: 18px; color: #475569; cursor: pointer" @click="router.push('/messages')" />
-          </a-badge>
+          <a-tooltip title="消息中心">
+            <button type="button" class="bell-btn" aria-label="打开消息中心" @click="router.push('/messages')">
+              <a-badge :count="auth.unreadMessages" :offset="[2, -2]" size="small">
+                <BellOutlined style="font-size: 18px; color: #475569" />
+              </a-badge>
+            </button>
+          </a-tooltip>
 
           <a-dropdown placement="bottomRight">
             <div class="user-trigger">
@@ -239,5 +243,20 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   cursor: pointer;
+}
+.bell-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.bell-btn:hover {
+  background: #f1f5f9;
 }
 </style>

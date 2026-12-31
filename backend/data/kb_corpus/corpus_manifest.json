@@ -1,0 +1,307 @@
+[
+  {
+    "doc_code": "KB-PDF-001",
+    "title": "GB/T 18487.1-2023 直流充电机电气安全与绝缘监测规范",
+    "category": "设备手册",
+    "file_path": "01_GBT18487_直流充电机安全与绝缘规范_v2.0.pdf",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-PDF-002",
+    "title": "GB/T 27930-2023 直流充电机 BMS 通信协议与故障码速查手册",
+    "category": "设备手册",
+    "file_path": "02_GBT27930_BMS通信协议与故障码速查手册_v2.0.pdf",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-PDF-003",
+    "title": "600kW 液冷超充主机与大电流液冷终端运维手册",
+    "category": "设备手册",
+    "file_path": "03_液冷超充枪与600kW群充主机运维手册_v2.0.pdf",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-PDF-004",
+    "title": "光储充一体化电站储能电池舱与 PCS 热失控消防运维规程",
+    "category": "SOP知识库",
+    "file_path": "04_光储充一体化储能电池舱与PCS运维规程_v2.0.pdf",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-PDF-005",
+    "title": "充电场站 10kV 箱变、防雷接地与雨季排涝验收规范",
+    "category": "SOP知识库",
+    "file_path": "05_场站配电箱变与防雷接地验收规范_v1.0.pdf",
+    "version": "v1.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-DOCX-001",
+    "title": "光储充场站两票三制与高压带电作业安全SOP",
+    "category": "SOP知识库",
+    "file_path": "06_两票三制与高压带电作业安全SOP_v2.0.docx",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-DOCX-002",
+    "title": "极端天气特巡与节假日高峰应急处置预案",
+    "category": "SOP知识库",
+    "file_path": "07_极端天气特巡与应急处置预案_v2.0.docx",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-RULE-OLD-001",
+    "title": "【已归档】充电桩月度巡检与排班管理暂行办法（v1.0）",
+    "category": "运维制度",
+    "file_path": "08_运维排班与高危审批制度_v1.0_已归档.docx",
+    "version": "v1.0",
+    "status": "archived",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-XLSX-001",
+    "title": "直流桩、储能 PCS 与光伏逆变器全量故障码处置台账",
+    "category": "故障案例库",
+    "file_path": "09_直流桩与储能全量故障码处置台账_v2.0.xlsx",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-XLSX-002",
+    "title": "光储充关键备件规格与更换周期台账",
+    "category": "设备手册",
+    "file_path": "10_光储充关键备件规格与更换周期台账_v2.0.xlsx",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-ADMIN-001",
+    "title": "【内部保密】备件年度集采底价与外包结算标准",
+    "category": "运维制度",
+    "file_path": "11_管理员专享_备件采购底价与外包结算考核标准_v2.0.xlsx",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN"
+    ]
+  },
+  {
+    "doc_code": "KB-RULE-002",
+    "title": "充电桩半月周期巡检、AI排班与高危审批现行制度（v2.0）",
+    "category": "运维制度",
+    "file_path": "12_运维排班与高危审批制度_v2.0_现行.md",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-CASE-001",
+    "title": "故障复盘：临港沿海站梅雨季频发直流绝缘故障（DC-E104）根因排查",
+    "category": "故障案例库",
+    "file_path": "13_故障复盘_沿海站梅雨季绝缘误报E04与IMD漂移.md",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-CASE-002",
+    "title": "故障复盘：新能源重卡在虹桥枢纽站频繁报 CEM-BRM 握手超时排查",
+    "category": "故障案例库",
+    "file_path": "14_故障复盘_某型号车型频繁触发CEM-BRM握手超时.md",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-CASE-003",
+    "title": "故障复盘：600kW 液冷超充枪满载 550A 报 LC-205 端子过温 96℃ 停机",
+    "category": "故障案例库",
+    "file_path": "15_故障复盘_液冷超充枪满载550A温升96度触发降载.md",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-CASE-004",
+    "title": "故障复盘：储能电池舱 3# 簇充电末端压差达 210mV 导致容量缩水",
+    "category": "故障案例库",
+    "file_path": "16_故障复盘_储能电池舱电芯压差突变与均流排查.md",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-CASE-005",
+    "title": "故障复盘：储能 PCS 午间满功率放电报 PCS-F201/F202 谐波超标与过温",
+    "category": "故障案例库",
+    "file_path": "17_故障复盘_储能PCS并网谐波超标与IGBT过温跳闸.md",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-CASE-006",
+    "title": "故障复盘：车棚光伏午间发电骤降 35%（PV-W302 热斑与 MC4 虚接）",
+    "category": "故障案例库",
+    "file_path": "18_故障复盘_光伏组件热斑效应与组串逆变器MPPT降额.md",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-CASE-007",
+    "title": "故障复盘：充电结束后电子锁卡滞（DC-E110）标准应急解锁流程",
+    "category": "故障案例库",
+    "file_path": "19_故障复盘_直流枪电子锁卡滞导致充完拔不出枪.md",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-CASE-008",
+    "title": "故障复盘：直流桩主接触器粘连（DC-E106）与泄放异常（DC-E115）联动排查",
+    "category": "故障案例库",
+    "file_path": "20_故障复盘_主直流接触器粘连告警与预充回路烧毁.md",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-SOP-009",
+    "title": "上海、广东、浙江光储充场站峰谷分时电价与两充两放套利运营策略",
+    "category": "SOP知识库",
+    "file_path": "21_运营指南_上海广东浙江峰谷分时电价与储能套利策略.md",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN",
+      "ROLE_FIELD_STAFF"
+    ]
+  },
+  {
+    "doc_code": "KB-ADMIN-002",
+    "title": "【管理层专享】场站 SLA 违约扣款与站长季度绩效评分细则",
+    "category": "运维制度",
+    "file_path": "22_管理员专享_场站SLA违约扣款与站长季度绩效评分细则.md",
+    "version": "v2.0",
+    "status": "active",
+    "allowed_roles": [
+      "ROLE_PLATFORM_ADMIN",
+      "ROLE_PROJECT_ADMIN",
+      "ROLE_STATION_ADMIN"
+    ]
+  }
+]

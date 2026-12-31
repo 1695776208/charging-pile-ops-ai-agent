@@ -16,6 +16,7 @@ services:
       STORAGE_TYPE: local
       LOCAL_STORAGE_DIR: /app/data/uploads
       REPORT_STORAGE_DIR: /app/data/reports
+      RAG_INGEST_MAX_CONCURRENCY: "2"
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
     volumes:
       - ../backend/data:/app/data

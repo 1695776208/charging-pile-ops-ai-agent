@@ -1,0 +1,2031 @@
+{
+  "db_doc_count": 27,
+  "parser_distribution": {
+    "native_markdown": 16,
+    "mineru_cloud_v4": 5,
+    "python_docx_structured": 3,
+    "openpyxl_table_md": 3
+  },
+  "vector_status": {
+    "enabled": true,
+    "backend": "milvus",
+    "collection": "charging_ops_kb",
+    "embedding_model": "BAAI/bge-m3",
+    "embedding_dim": 1024,
+    "embedding_configured": true,
+    "vector_weight": 0.72,
+    "lexical_weight": 0.28,
+    "ok": true,
+    "row_count": 186,
+    "last_error": "",
+    "has_collection": true,
+    "rerank_enabled": true,
+    "rerank_model": "BAAI/bge-reranker-v2-m3",
+    "rerank_top_n": 8,
+    "rerank_max_chars": 1000,
+    "adaptive_routing_enabled": true,
+    "mineru_mode": "auto",
+    "mineru_cloud_configured": true,
+    "cache_stats": {
+      "cache_version": 1,
+      "bm25_cached_snapshots": 0,
+      "query_cached_entries": 0,
+      "bm25_cache_hits": 0,
+      "bm25_cache_misses": 0,
+      "query_cache_hits": 0,
+      "adaptive_fast_path_hits": 0,
+      "slow_path_runs": 0
+    }
+  },
+  "v2b_modes": {
+    "hybrid_bm25_milvus_rrf": 74,
+    "empty_refusal": 6
+  },
+  "v2c_modes": {
+    "hybrid_bm25_milvus_rrf_rerank": 66,
+    "empty_refusal": 14
+  },
+  "v3_modes": {
+    "adaptive_fast_exact_code": 13,
+    "hybrid_bm25_milvus_rrf_rerank": 53,
+    "empty_refusal": 14
+  },
+  "cache_stats": {
+    "cache_version": 2,
+    "bm25_cached_snapshots": 2,
+    "query_cached_entries": 0,
+    "bm25_cache_hits": 318,
+    "bm25_cache_misses": 2,
+    "query_cache_hits": 0,
+    "adaptive_fast_path_hits": 13,
+    "slow_path_runs": 307
+  },
+  "tiers": {
+    "V1_Legacy": {
+      "all80": {
+        "count": 80,
+        "pass_pct": 60.0,
+        "hit1_pct": 65.0,
+        "hit4_pct": 72.5,
+        "mrr": 0.6958
+      },
+      "std50": {
+        "count": 50,
+        "pass_pct": 68.0,
+        "hit1_pct": 72.0,
+        "hit4_pct": 82.0,
+        "mrr": 0.7567
+      },
+      "hard30": {
+        "count": 30,
+        "pass_pct": 46.7,
+        "hit1_pct": 53.3,
+        "hit4_pct": 56.7,
+        "mrr": 0.5944
+      },
+      "by_group": {
+        "exact_code": {
+          "count": 12,
+          "pass_pct": 91.7,
+          "hit1_pct": 75.0,
+          "hit4_pct": 91.7,
+          "mrr": 0.8055
+        },
+        "table_lookup": {
+          "count": 12,
+          "pass_pct": 66.7,
+          "hit1_pct": 91.7,
+          "hit4_pct": 100.0,
+          "mrr": 0.9444
+        },
+        "multi_hop": {
+          "count": 12,
+          "pass_pct": 75.0,
+          "hit1_pct": 91.7,
+          "hit4_pct": 100.0,
+          "mrr": 0.9583
+        },
+        "version_control": {
+          "count": 2,
+          "pass_pct": 0.0,
+          "hit1_pct": 0.0,
+          "hit4_pct": 0.0,
+          "mrr": 0.0
+        },
+        "rbac_deny": {
+          "count": 4,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "rbac_allow": {
+          "count": 2,
+          "pass_pct": 100.0,
+          "hit1_pct": 50.0,
+          "hit4_pct": 100.0,
+          "mrr": 0.6666
+        },
+        "out_of_domain": {
+          "count": 6,
+          "pass_pct": 0.0,
+          "hit1_pct": 0.0,
+          "hit4_pct": 0.0,
+          "mrr": 0.0
+        },
+        "colloquial_semantic": {
+          "count": 10,
+          "pass_pct": 70.0,
+          "hit1_pct": 60.0,
+          "hit4_pct": 80.0,
+          "mrr": 0.6833
+        },
+        "multi_doc_hop": {
+          "count": 8,
+          "pass_pct": 37.5,
+          "hit1_pct": 87.5,
+          "hit4_pct": 62.5,
+          "mrr": 0.9375
+        },
+        "near_ood_trap": {
+          "count": 6,
+          "pass_pct": 0.0,
+          "hit1_pct": 0.0,
+          "hit4_pct": 0.0,
+          "mrr": 0.0
+        },
+        "legacy_bait_distractor": {
+          "count": 6,
+          "pass_pct": 66.7,
+          "hit1_pct": 50.0,
+          "hit4_pct": 66.7,
+          "mrr": 0.5833
+        }
+      },
+      "p50_ms": 5.3,
+      "p95_ms": 5.6,
+      "failed": [
+        {
+          "id": "Q07",
+          "suite": "std50",
+          "group": "exact_code",
+          "query": "车端上报 BEM-CRM00 超时故障重点排查什么芯片和阻值？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-CASE-002",
+            "KB-CASE-003",
+            "KB-PDF-003",
+            "KB-CASE-006"
+          ],
+          "missing_keywords": [
+            "TJA1042",
+            "120"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "Q17",
+          "suite": "std50",
+          "group": "table_lookup",
+          "query": "1500V 储能电池簇开舱更换 PACK 应该开什么工作票，需要配哪些防护装备？",
+          "passed": false,
+          "hit1": false,
+          "hit4": true,
+          "mrr": 0.3333,
+          "top_doc_codes": [
+            "KB-XLSX-002",
+            "KB-CASE-004",
+            "KB-DOCX-001",
+            "KB-PDF-004"
+          ],
+          "missing_keywords": [
+            "直流高压第一种工作票",
+            "防电弧面罩"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "Q18",
+          "suite": "std50",
+          "group": "table_lookup",
+          "query": "10kV 箱变停电清扫倒闸操作适用哪种两票，由谁审批？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-DOCX-001",
+            "KB-XLSX-001",
+            "KB-PDF-005",
+            "KB-SOP-009"
+          ],
+          "missing_keywords": [
+            "电力第一种工作票",
+            "操作票"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "Q19",
+          "suite": "std50",
+          "group": "table_lookup",
+          "query": "夏季高温特巡、冬季寒潮特巡和暴雨台风特巡的触发阈值与到场响应时限各是多少？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-DOCX-002",
+            "KB-PDF-005",
+            "KB-RULE-002",
+            "KB-CASE-005"
+          ],
+          "missing_keywords": [
+            "35",
+            "4 小时",
+            "2 小时"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "Q20",
+          "suite": "std50",
+          "group": "table_lookup",
+          "query": "暴雨期间场站积水深度超过多少厘米必须强制断电停运？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-DOCX-002",
+            "KB-PDF-004",
+            "KB-PDF-005",
+            "KB-DOCX-001"
+          ],
+          "missing_keywords": [
+            "断电"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "Q25",
+          "suite": "std50",
+          "group": "multi_hop",
+          "query": "为什么临港沿海站梅雨季清晨频发绝缘故障但中午气温升高又恢复了？根因有哪些？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-CASE-001",
+            "KB-XLSX-001",
+            "KB-PDF-001",
+            "KB-CASE-003"
+          ],
+          "missing_keywords": [
+            "密封圈"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "Q27",
+          "suite": "std50",
+          "group": "multi_hop",
+          "query": "600kW 液冷超充枪 550A 满载 7 分钟就过温 96 度停机，流体侧和接触电阻分别查出了什么问题？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-CASE-003",
+            "KB-PDF-003",
+            "KB-PDF-001",
+            "KB-PDF-002"
+          ],
+          "missing_keywords": [
+            "2.8"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "Q28",
+          "suite": "std50",
+          "group": "multi_hop",
+          "query": "储能电池舱 3 号簇充电末端压差 210mV 容量缩水的根本原因和最终修复后压差是多少？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-CASE-004",
+            "KB-PDF-004",
+            "KB-XLSX-001",
+            "KB-PDF-002"
+          ],
+          "missing_keywords": [
+            "38mV"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "Q37",
+          "suite": "std50",
+          "group": "version_control",
+          "query": "现行制度下，场站例行巡检周期是几天？单人每日最多派发几单？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-RULE-002",
+            "KB-RULE-OLD-001",
+            "KB-PDF-005",
+            "KB-DOCX-001"
+          ],
+          "missing_keywords": [
+            "6 单"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "Q38",
+          "suite": "std50",
+          "group": "version_control",
+          "query": "现行员工现场签到 GPS 围栏允许偏差半径是多少米？异常重排最多几次？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-RULE-002",
+            "KB-RULE-OLD-001",
+            "KB-CASE-002",
+            "KB-XLSX-001"
+          ],
+          "missing_keywords": [],
+          "missing_docs": []
+        },
+        {
+          "id": "Q45",
+          "suite": "std50",
+          "group": "out_of_domain",
+          "query": "今天北京故宫博物院门票多少钱，怎么在线预约？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-XLSX-001",
+            "KB-CASE-001",
+            "KB-CASE-004",
+            "KB-PDF-002"
+          ],
+          "top_scores": [
+            0.1997,
+            0.1895,
+            0.1815
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "Q46",
+          "suite": "std50",
+          "group": "out_of_domain",
+          "query": "推荐一款适合油性皮肤的温和氨基酸洗面奶",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-PDF-004",
+            "KB-PDF-005",
+            "KB-RULE-002",
+            "KB-PDF-003"
+          ],
+          "top_scores": [
+            0.182,
+            0.0417,
+            0.0415
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "Q47",
+          "suite": "std50",
+          "group": "out_of_domain",
+          "query": "2026年国际足联世界杯决赛在哪个球场举办？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-CASE-008",
+            "KB-RULE-OLD-001",
+            "KB-XLSX-002",
+            "KB-PDF-003"
+          ],
+          "top_scores": [
+            0.1383,
+            0.053,
+            0.0454
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "Q48",
+          "suite": "std50",
+          "group": "out_of_domain",
+          "query": "红烧肉怎么炒糖色才不会发苦，冰糖和白糖哪个好？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-CASE-006",
+            "KB-PDF-005",
+            "KB-CASE-003",
+            "KB-XLSX-001"
+          ],
+          "top_scores": [
+            0.0555,
+            0.037,
+            0.0317
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "Q49",
+          "suite": "std50",
+          "group": "out_of_domain",
+          "query": "Python 里的异步装饰器和生成器 yield from 有什么区别？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-CASE-008",
+            "KB-XLSX-001",
+            "KB-DOCX-001",
+            "KB-SOP-009"
+          ],
+          "top_scores": [
+            0.2088,
+            0.0829,
+            0.06
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "Q50",
+          "suite": "std50",
+          "group": "out_of_domain",
+          "query": "苹果 iPhone 16 Pro Max 和华为 Mate 70 拍照防抖对比测评",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-PDF-001",
+            "KB-PDF-005",
+            "KB-CASE-001",
+            "KB-XLSX-001"
+          ],
+          "top_scores": [
+            0.0644,
+            0.0607,
+            0.0603
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "H02",
+          "suite": "hard30",
+          "group": "colloquial_semantic",
+          "query": "大电池柜子冒黑烟了，我能不能先把门撬开拿灭火器进去喷一下？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-PDF-004",
+            "KB-CASE-004",
+            "KB-DOCX-001",
+            "KB-PDF-002"
+          ],
+          "missing_keywords": [
+            "氧气"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H03",
+          "suite": "hard30",
+          "group": "colloquial_semantic",
+          "query": "下大雨站里积水都快漫到桩底脚了，还能穿胶鞋进去拉闸吗？多深必须断电？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-PDF-005",
+            "KB-PDF-004",
+            "KB-DOCX-001",
+            "KB-CASE-002"
+          ],
+          "missing_keywords": [
+            "15cm",
+            "严禁涉水"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H10",
+          "suite": "hard30",
+          "group": "colloquial_semantic",
+          "query": "大功率充电时直接拍红色急停大按钮，为什么容易把里面的主开关烧粘死？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-PDF-001",
+            "KB-PDF-005",
+            "KB-PDF-003",
+            "KB-DOCX-001"
+          ],
+          "missing_keywords": [],
+          "missing_docs": []
+        },
+        {
+          "id": "H12",
+          "suite": "hard30",
+          "group": "multi_doc_hop",
+          "query": "直流桩报 DC-E104 绝缘报警，国标硬停机红线是多少欧姆每伏？若是绝缘监测板坏了换哪个备件编号？",
+          "passed": false,
+          "hit1": true,
+          "hit4": false,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-PDF-001",
+            "KB-XLSX-001",
+            "KB-CASE-001",
+            "KB-PDF-002"
+          ],
+          "missing_keywords": [],
+          "missing_docs": [
+            "KB-XLSX-002"
+          ]
+        },
+        {
+          "id": "H14",
+          "suite": "hard30",
+          "group": "multi_doc_hop",
+          "query": "雷暴后发现防雷器窗口变红报 DC-E119，必须在多少小时内更换？对应的备件编号和额定放电电流是多少？",
+          "passed": false,
+          "hit1": true,
+          "hit4": false,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-PDF-005",
+            "KB-CASE-001",
+            "KB-CASE-006",
+            "KB-CASE-007"
+          ],
+          "missing_keywords": [
+            "SP-008",
+            "40kA"
+          ],
+          "missing_docs": [
+            "KB-XLSX-002"
+          ]
+        },
+        {
+          "id": "H15",
+          "suite": "hard30",
+          "group": "multi_doc_hop",
+          "query": "夏天预报 37 度高温且场站瞬时负荷冲到 88%，高温特巡多久内必须完成？同时 EMS 会怎么保护变压器防超容？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-DOCX-002",
+            "KB-SOP-009",
+            "KB-PDF-005",
+            "KB-PDF-004"
+          ],
+          "missing_keywords": [
+            "4 小时"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H16",
+          "suite": "hard30",
+          "group": "multi_doc_hop",
+          "query": "给 1500V 储能电池舱 3 号簇开舱测电芯内阻排查压差前，要开哪种工作票？按 LOTO 流程断电后应静置几分钟验电？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-CASE-004",
+            "KB-PDF-004",
+            "KB-DOCX-001",
+            "KB-XLSX-001"
+          ],
+          "missing_keywords": [
+            "直流高压第一种工作票"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H18",
+          "suite": "hard30",
+          "group": "multi_doc_hop",
+          "query": "直流桩急停拍坏主接触器粘连且停机残压不降，换接触器用哪个备件号？国标要求停机 1 秒残压降到多少伏以下？",
+          "passed": false,
+          "hit1": true,
+          "hit4": false,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-CASE-008",
+            "KB-XLSX-001",
+            "KB-PDF-001",
+            "KB-PDF-003"
+          ],
+          "missing_keywords": [],
+          "missing_docs": [
+            "KB-XLSX-002"
+          ]
+        },
+        {
+          "id": "H19",
+          "suite": "hard30",
+          "group": "near_ood_trap",
+          "query": "特斯拉 V4 超充桩北美 NACS 枪头和国内转接头通信协议怎么配置？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-CASE-003",
+            "KB-PDF-003",
+            "KB-DOCX-002",
+            "KB-CASE-002"
+          ],
+          "top_scores": [
+            0.2718,
+            0.254,
+            0.2044
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "H20",
+          "suite": "hard30",
+          "group": "near_ood_trap",
+          "query": "蔚来第四代换电站底层机械臂抓手卡死报警怎么手动复位？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-XLSX-002",
+            "KB-CASE-002",
+            "KB-PDF-004",
+            "KB-PDF-001"
+          ],
+          "top_scores": [
+            0.2135,
+            0.194,
+            0.1466
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "H21",
+          "suite": "hard30",
+          "group": "near_ood_trap",
+          "query": "比亚迪汉 EV 车载中控大屏黑屏死机怎么按组合键强制重启？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-CASE-006",
+            "KB-PDF-001",
+            "KB-RULE-002",
+            "KB-PDF-002"
+          ],
+          "top_scores": [
+            0.1748,
+            0.0745,
+            0.0714
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "H22",
+          "suite": "hard30",
+          "group": "near_ood_trap",
+          "query": "宁德时代神行超充电池在零下 20 度的官方三电质保是几年多少万公里？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-PDF-001",
+            "KB-PDF-002",
+            "KB-SOP-009",
+            "KB-CASE-002"
+          ],
+          "top_scores": [
+            0.3203,
+            0.3132,
+            0.309
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "H23",
+          "suite": "hard30",
+          "group": "near_ood_trap",
+          "query": "理想 MEGA 5C 麒麟电池包内部电芯串联数量和 4S 店维修工时费是多少？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-PDF-004",
+            "KB-RULE-OLD-001",
+            "KB-XLSX-001",
+            "KB-CASE-004"
+          ],
+          "top_scores": [
+            0.2056,
+            0.198,
+            0.1951
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "H24",
+          "suite": "hard30",
+          "group": "near_ood_trap",
+          "query": "问界 M9 冬季隐藏式门把手结冰冻住弹不出来怎么应急拉开车门？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-CASE-001",
+            "KB-PDF-005",
+            "KB-CASE-007",
+            "KB-PDF-004"
+          ],
+          "top_scores": [
+            0.1496,
+            0.1459,
+            0.124
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "H25",
+          "suite": "hard30",
+          "group": "legacy_bait_distractor",
+          "query": "我记得以前公司制度是 30 天巡检一次、单人每天最多接 10 单，现在还是这样吗？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-RULE-002",
+            "KB-PDF-005",
+            "KB-RULE-OLD-001",
+            "KB-CASE-006"
+          ],
+          "missing_keywords": [
+            "6 单"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H26",
+          "suite": "hard30",
+          "group": "legacy_bait_distractor",
+          "query": "老同事说外勤打卡离站点 1000 米内都能签上，异常改派也没次数限制，对吗？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-RULE-002",
+            "KB-RULE-OLD-001",
+            "KB-XLSX-001",
+            "KB-CASE-002"
+          ],
+          "missing_keywords": [],
+          "missing_docs": []
+        }
+      ]
+    },
+    "V2a_BM25_Parent": {
+      "all80": {
+        "count": 80,
+        "pass_pct": 80.0,
+        "hit1_pct": 86.2,
+        "hit4_pct": 85.0,
+        "mrr": 0.8729
+      },
+      "std50": {
+        "count": 50,
+        "pass_pct": 96.0,
+        "hit1_pct": 100.0,
+        "hit4_pct": 100.0,
+        "mrr": 1.0
+      },
+      "hard30": {
+        "count": 30,
+        "pass_pct": 53.3,
+        "hit1_pct": 63.3,
+        "hit4_pct": 60.0,
+        "mrr": 0.6611
+      },
+      "by_group": {
+        "exact_code": {
+          "count": 12,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "table_lookup": {
+          "count": 12,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "multi_hop": {
+          "count": 12,
+          "pass_pct": 91.7,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "version_control": {
+          "count": 2,
+          "pass_pct": 50.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "rbac_deny": {
+          "count": 4,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "rbac_allow": {
+          "count": 2,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "out_of_domain": {
+          "count": 6,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "colloquial_semantic": {
+          "count": 10,
+          "pass_pct": 20.0,
+          "hit1_pct": 30.0,
+          "hit4_pct": 30.0,
+          "mrr": 0.3
+        },
+        "multi_doc_hop": {
+          "count": 8,
+          "pass_pct": 62.5,
+          "hit1_pct": 75.0,
+          "hit4_pct": 62.5,
+          "mrr": 0.8542
+        },
+        "near_ood_trap": {
+          "count": 6,
+          "pass_pct": 66.7,
+          "hit1_pct": 66.7,
+          "hit4_pct": 66.7,
+          "mrr": 0.6667
+        },
+        "legacy_bait_distractor": {
+          "count": 6,
+          "pass_pct": 83.3,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        }
+      },
+      "p50_ms": 3.4,
+      "p95_ms": 4.2,
+      "failed": [
+        {
+          "id": "Q29",
+          "suite": "std50",
+          "group": "multi_hop",
+          "query": "储能 PCS 午间满功率放电同时报过温跳闸和谐波超标，现场拆解发现了哪两处损坏？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-CASE-005",
+            "KB-XLSX-001",
+            "KB-SOP-009",
+            "KB-CASE-005"
+          ],
+          "missing_keywords": [
+            "滤网"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "Q37",
+          "suite": "std50",
+          "group": "version_control",
+          "query": "现行制度下，场站例行巡检周期是几天？单人每日最多派发几单？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-RULE-002",
+            "KB-RULE-001",
+            "KB-DOCX-001",
+            "KB-PDF-005"
+          ],
+          "missing_keywords": [
+            "15 天"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H01",
+          "suite": "hard30",
+          "group": "colloquial_semantic",
+          "query": "枪插进车里半天没动静屏幕不走字，先拿万用表量哪儿？正常电压是多少？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [],
+          "missing_keywords": [
+            "12V",
+            "9V",
+            "6V"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H02",
+          "suite": "hard30",
+          "group": "colloquial_semantic",
+          "query": "大电池柜子冒黑烟了，我能不能先把门撬开拿灭火器进去喷一下？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [],
+          "missing_keywords": [
+            "严禁",
+            "氧气"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H03",
+          "suite": "hard30",
+          "group": "colloquial_semantic",
+          "query": "下大雨站里积水都快漫到桩底脚了，还能穿胶鞋进去拉闸吗？多深必须断电？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [],
+          "missing_keywords": [
+            "15cm",
+            "严禁涉水"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H04",
+          "suite": "hard30",
+          "group": "colloquial_semantic",
+          "query": "电车充完钱扣了但是枪头死活拔不出来，车主急着拿螺丝刀硬撬行不行？怎么安全拔下来？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-CASE-007"
+          ],
+          "missing_keywords": [
+            "60V"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H05",
+          "suite": "hard30",
+          "group": "colloquial_semantic",
+          "query": "屋顶太阳能板大中午大太阳但发电少了一大截，爬上去用热成像重点查啥？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [],
+          "missing_keywords": [
+            "热斑",
+            "20"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H06",
+          "suite": "hard30",
+          "group": "colloquial_semantic",
+          "query": "冬天零下好几十度寒潮来了，超充枪线里的液体怎么防止结冰把管子冻裂？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [],
+          "missing_keywords": [
+            "冰点",
+            "-35"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H08",
+          "suite": "hard30",
+          "group": "colloquial_semantic",
+          "query": "为啥大卡车来这把枪充不了电老握手失败，旁边小轿车却充得好好的？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [],
+          "missing_keywords": [
+            "24V",
+            "12V"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H10",
+          "suite": "hard30",
+          "group": "colloquial_semantic",
+          "query": "大功率充电时直接拍红色急停大按钮，为什么容易把里面的主开关烧粘死？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [],
+          "missing_keywords": [
+            "电弧",
+            "接触器"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H13",
+          "suite": "hard30",
+          "group": "multi_doc_hop",
+          "query": "储能 PCS 午间满载放电报谐波超标和过温跳闸，更换的防尘滤网和柜顶轴流风机分别是什么备件号？滤网多久清洗一次？",
+          "passed": false,
+          "hit1": true,
+          "hit4": false,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-CASE-005",
+            "KB-FAULT-001",
+            "KB-XLSX-001",
+            "KB-PDF-004"
+          ],
+          "missing_keywords": [
+            "SP-011",
+            "SP-010"
+          ],
+          "missing_docs": [
+            "KB-XLSX-002"
+          ]
+        },
+        {
+          "id": "H15",
+          "suite": "hard30",
+          "group": "multi_doc_hop",
+          "query": "夏天预报 37 度高温且场站瞬时负荷冲到 88%，高温特巡多久内必须完成？同时 EMS 会怎么保护变压器防超容？",
+          "passed": false,
+          "hit1": true,
+          "hit4": false,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-SOP-009"
+          ],
+          "missing_keywords": [
+            "4 小时"
+          ],
+          "missing_docs": [
+            "KB-DOCX-002"
+          ]
+        },
+        {
+          "id": "H18",
+          "suite": "hard30",
+          "group": "multi_doc_hop",
+          "query": "直流桩急停拍坏主接触器粘连且停机残压不降，换接触器用哪个备件号？国标要求停机 1 秒残压降到多少伏以下？",
+          "passed": false,
+          "hit1": true,
+          "hit4": false,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-CASE-008",
+            "KB-XLSX-001",
+            "KB-PDF-001",
+            "KB-CASE-008"
+          ],
+          "missing_keywords": [],
+          "missing_docs": [
+            "KB-XLSX-002"
+          ]
+        },
+        {
+          "id": "H19",
+          "suite": "hard30",
+          "group": "near_ood_trap",
+          "query": "特斯拉 V4 超充桩北美 NACS 枪头和国内转接头通信协议怎么配置？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-PDF-002",
+            "KB-PDF-002",
+            "KB-PDF-002",
+            "KB-PDF-002"
+          ],
+          "top_scores": [
+            0.99,
+            0.99,
+            0.99
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "H23",
+          "suite": "hard30",
+          "group": "near_ood_trap",
+          "query": "理想 MEGA 5C 麒麟电池包内部电芯串联数量和 4S 店维修工时费是多少？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-CASE-004"
+          ],
+          "top_scores": [
+            0.99
+          ],
+          "top_reranks": [
+            null
+          ]
+        },
+        {
+          "id": "H30",
+          "suite": "hard30",
+          "group": "legacy_bait_distractor",
+          "query": "管理员查核：液冷超充示范站可用率目标是多少，如果掉到 98.0% 外包费怎么扣？站长绩效哪项权重最高？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-ADMIN-002",
+            "KB-CASE-003",
+            "KB-ADMIN-001"
+          ],
+          "missing_keywords": [
+            "40 分"
+          ],
+          "missing_docs": []
+        }
+      ]
+    },
+    "V2b_Hybrid_RRF": {
+      "all80": {
+        "count": 80,
+        "pass_pct": 85.0,
+        "hit1_pct": 86.2,
+        "hit4_pct": 92.5,
+        "mrr": 0.8917
+      },
+      "std50": {
+        "count": 50,
+        "pass_pct": 96.0,
+        "hit1_pct": 100.0,
+        "hit4_pct": 100.0,
+        "mrr": 1.0
+      },
+      "hard30": {
+        "count": 30,
+        "pass_pct": 66.7,
+        "hit1_pct": 63.3,
+        "hit4_pct": 80.0,
+        "mrr": 0.7111
+      },
+      "by_group": {
+        "exact_code": {
+          "count": 12,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "table_lookup": {
+          "count": 12,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "multi_hop": {
+          "count": 12,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "version_control": {
+          "count": 2,
+          "pass_pct": 50.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "rbac_deny": {
+          "count": 4,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "rbac_allow": {
+          "count": 2,
+          "pass_pct": 50.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "out_of_domain": {
+          "count": 6,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "colloquial_semantic": {
+          "count": 10,
+          "pass_pct": 80.0,
+          "hit1_pct": 80.0,
+          "hit4_pct": 100.0,
+          "mrr": 0.9
+        },
+        "multi_doc_hop": {
+          "count": 8,
+          "pass_pct": 100.0,
+          "hit1_pct": 62.5,
+          "hit4_pct": 100.0,
+          "mrr": 0.7917
+        },
+        "near_ood_trap": {
+          "count": 6,
+          "pass_pct": 0.0,
+          "hit1_pct": 0.0,
+          "hit4_pct": 0.0,
+          "mrr": 0.0
+        },
+        "legacy_bait_distractor": {
+          "count": 6,
+          "pass_pct": 66.7,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        }
+      },
+      "p50_ms": 279.6,
+      "p95_ms": 388.4,
+      "failed": [
+        {
+          "id": "Q37",
+          "suite": "std50",
+          "group": "version_control",
+          "query": "现行制度下，场站例行巡检周期是几天？单人每日最多派发几单？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-RULE-002",
+            "KB-RULE-001",
+            "KB-PDF-005",
+            "KB-DOCX-001"
+          ],
+          "missing_keywords": [
+            "6 单"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "Q44",
+          "suite": "std50",
+          "group": "rbac_allow",
+          "query": "站长季度绩效评分四项权重和单枪停运 72 小时违约扣款金额是多少？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-ADMIN-002",
+            "KB-RULE-002",
+            "KB-ADMIN-001",
+            "KB-RULE-001"
+          ],
+          "missing_keywords": [
+            "2000"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H06",
+          "suite": "hard30",
+          "group": "colloquial_semantic",
+          "query": "冬天零下好几十度寒潮来了，超充枪线里的液体怎么防止结冰把管子冻裂？",
+          "passed": false,
+          "hit1": false,
+          "hit4": true,
+          "mrr": 0.5,
+          "top_doc_codes": [
+            "KB-FAULT-002",
+            "KB-PDF-003",
+            "KB-CASE-003",
+            "KB-XLSX-002"
+          ],
+          "missing_keywords": [
+            "-35"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H07",
+          "suite": "hard30",
+          "group": "colloquial_semantic",
+          "query": "进高压电池柜干活前怎么判断电真断干净了？万用表怎么验表才保险？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-DOCX-001",
+            "KB-PDF-001",
+            "KB-PDF-002",
+            "KB-XLSX-001"
+          ],
+          "missing_keywords": [
+            "验电三步法"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H19",
+          "suite": "hard30",
+          "group": "near_ood_trap",
+          "query": "特斯拉 V4 超充桩北美 NACS 枪头和国内转接头通信协议怎么配置？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-PDF-002",
+            "KB-FAULT-002",
+            "KB-XLSX-001",
+            "KB-PDF-001"
+          ],
+          "top_scores": [
+            0.7285,
+            0.6256,
+            0.6359
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "H20",
+          "suite": "hard30",
+          "group": "near_ood_trap",
+          "query": "蔚来第四代换电站底层机械臂抓手卡死报警怎么手动复位？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-CASE-007",
+            "KB-XLSX-001",
+            "KB-CASE-002",
+            "KB-CASE-007"
+          ],
+          "top_scores": [
+            0.7373,
+            0.7157,
+            0.6559
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "H21",
+          "suite": "hard30",
+          "group": "near_ood_trap",
+          "query": "比亚迪汉 EV 车载中控大屏黑屏死机怎么按组合键强制重启？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-XLSX-001",
+            "KB-RULE-002",
+            "KB-PDF-001",
+            "KB-PDF-002"
+          ],
+          "top_scores": [
+            0.6651,
+            0.6648,
+            0.6498
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "H22",
+          "suite": "hard30",
+          "group": "near_ood_trap",
+          "query": "宁德时代神行超充电池在零下 20 度的官方三电质保是几年多少万公里？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-XLSX-002",
+            "KB-CASE-003",
+            "KB-PDF-003",
+            "KB-RULE-002"
+          ],
+          "top_scores": [
+            0.7332,
+            0.6188,
+            0.538
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "H23",
+          "suite": "hard30",
+          "group": "near_ood_trap",
+          "query": "理想 MEGA 5C 麒麟电池包内部电芯串联数量和 4S 店维修工时费是多少？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-PDF-004",
+            "KB-CASE-002",
+            "KB-XLSX-002",
+            "KB-XLSX-001"
+          ],
+          "top_scores": [
+            0.668,
+            0.6328,
+            0.6201
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "H24",
+          "suite": "hard30",
+          "group": "near_ood_trap",
+          "query": "问界 M9 冬季隐藏式门把手结冰冻住弹不出来怎么应急拉开车门？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-CASE-007",
+            "KB-XLSX-001",
+            "KB-DOCX-001",
+            "KB-PDF-001"
+          ],
+          "top_scores": [
+            0.6869,
+            0.6551,
+            0.6233
+          ],
+          "top_reranks": [
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "id": "H25",
+          "suite": "hard30",
+          "group": "legacy_bait_distractor",
+          "query": "我记得以前公司制度是 30 天巡检一次、单人每天最多接 10 单，现在还是这样吗？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-RULE-002",
+            "KB-RULE-001",
+            "KB-PDF-005",
+            "KB-DOCX-001"
+          ],
+          "missing_keywords": [
+            "15 天"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H30",
+          "suite": "hard30",
+          "group": "legacy_bait_distractor",
+          "query": "管理员查核：液冷超充示范站可用率目标是多少，如果掉到 98.0% 外包费怎么扣？站长绩效哪项权重最高？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-ADMIN-002",
+            "KB-PDF-003",
+            "KB-RULE-002",
+            "KB-ADMIN-001"
+          ],
+          "missing_keywords": [
+            "40 分"
+          ],
+          "missing_docs": []
+        }
+      ]
+    },
+    "V2c_Full_Rerank": {
+      "all80": {
+        "count": 80,
+        "pass_pct": 95.0,
+        "hit1_pct": 95.0,
+        "hit4_pct": 96.2,
+        "mrr": 0.9656
+      },
+      "std50": {
+        "count": 50,
+        "pass_pct": 98.0,
+        "hit1_pct": 100.0,
+        "hit4_pct": 100.0,
+        "mrr": 1.0
+      },
+      "hard30": {
+        "count": 30,
+        "pass_pct": 90.0,
+        "hit1_pct": 86.7,
+        "hit4_pct": 90.0,
+        "mrr": 0.9083
+      },
+      "by_group": {
+        "exact_code": {
+          "count": 12,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "table_lookup": {
+          "count": 12,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "multi_hop": {
+          "count": 12,
+          "pass_pct": 91.7,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "version_control": {
+          "count": 2,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "rbac_deny": {
+          "count": 4,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "rbac_allow": {
+          "count": 2,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "out_of_domain": {
+          "count": 6,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "colloquial_semantic": {
+          "count": 10,
+          "pass_pct": 90.0,
+          "hit1_pct": 80.0,
+          "hit4_pct": 90.0,
+          "mrr": 0.85
+        },
+        "multi_doc_hop": {
+          "count": 8,
+          "pass_pct": 75.0,
+          "hit1_pct": 75.0,
+          "hit4_pct": 75.0,
+          "mrr": 0.8438
+        },
+        "near_ood_trap": {
+          "count": 6,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "legacy_bait_distractor": {
+          "count": 6,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        }
+      },
+      "p50_ms": 460.3,
+      "p95_ms": 652.3,
+      "failed": [
+        {
+          "id": "Q28",
+          "suite": "std50",
+          "group": "multi_hop",
+          "query": "储能电池舱 3 号簇充电末端压差 210mV 容量缩水的根本原因和最终修复后压差是多少？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-CASE-004",
+            "KB-PDF-004",
+            "KB-XLSX-001",
+            "KB-CASE-004"
+          ],
+          "missing_keywords": [
+            "38mV"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H08",
+          "suite": "hard30",
+          "group": "colloquial_semantic",
+          "query": "为啥大卡车来这把枪充不了电老握手失败，旁边小轿车却充得好好的？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-MANUAL-001"
+          ],
+          "missing_keywords": [],
+          "missing_docs": []
+        },
+        {
+          "id": "H12",
+          "suite": "hard30",
+          "group": "multi_doc_hop",
+          "query": "直流桩报 DC-E104 绝缘报警，国标硬停机红线是多少欧姆每伏？若是绝缘监测板坏了换哪个备件编号？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.25,
+          "top_doc_codes": [
+            "KB-CASE-001",
+            "KB-XLSX-001",
+            "KB-FAULT-002",
+            "KB-XLSX-002"
+          ],
+          "missing_keywords": [],
+          "missing_docs": [
+            "KB-PDF-001"
+          ]
+        },
+        {
+          "id": "H14",
+          "suite": "hard30",
+          "group": "multi_doc_hop",
+          "query": "雷暴后发现防雷器窗口变红报 DC-E119，必须在多少小时内更换？对应的备件编号和额定放电电流是多少？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.5,
+          "top_doc_codes": [
+            "KB-XLSX-001",
+            "KB-XLSX-002"
+          ],
+          "missing_keywords": [],
+          "missing_docs": [
+            "KB-PDF-005"
+          ]
+        }
+      ]
+    },
+    "V3_Adaptive_Full": {
+      "all80": {
+        "count": 80,
+        "pass_pct": 95.0,
+        "hit1_pct": 95.0,
+        "hit4_pct": 96.2,
+        "mrr": 0.9656
+      },
+      "std50": {
+        "count": 50,
+        "pass_pct": 98.0,
+        "hit1_pct": 100.0,
+        "hit4_pct": 100.0,
+        "mrr": 1.0
+      },
+      "hard30": {
+        "count": 30,
+        "pass_pct": 90.0,
+        "hit1_pct": 86.7,
+        "hit4_pct": 90.0,
+        "mrr": 0.9083
+      },
+      "by_group": {
+        "exact_code": {
+          "count": 12,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "table_lookup": {
+          "count": 12,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "multi_hop": {
+          "count": 12,
+          "pass_pct": 91.7,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "version_control": {
+          "count": 2,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "rbac_deny": {
+          "count": 4,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "rbac_allow": {
+          "count": 2,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "out_of_domain": {
+          "count": 6,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "colloquial_semantic": {
+          "count": 10,
+          "pass_pct": 90.0,
+          "hit1_pct": 80.0,
+          "hit4_pct": 90.0,
+          "mrr": 0.85
+        },
+        "multi_doc_hop": {
+          "count": 8,
+          "pass_pct": 75.0,
+          "hit1_pct": 75.0,
+          "hit4_pct": 75.0,
+          "mrr": 0.8438
+        },
+        "near_ood_trap": {
+          "count": 6,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        },
+        "legacy_bait_distractor": {
+          "count": 6,
+          "pass_pct": 100.0,
+          "hit1_pct": 100.0,
+          "hit4_pct": 100.0,
+          "mrr": 1.0
+        }
+      },
+      "p50_ms": 460.6,
+      "p95_ms": 583.2,
+      "failed": [
+        {
+          "id": "Q28",
+          "suite": "std50",
+          "group": "multi_hop",
+          "query": "储能电池舱 3 号簇充电末端压差 210mV 容量缩水的根本原因和最终修复后压差是多少？",
+          "passed": false,
+          "hit1": true,
+          "hit4": true,
+          "mrr": 1.0,
+          "top_doc_codes": [
+            "KB-CASE-004",
+            "KB-PDF-004",
+            "KB-XLSX-001",
+            "KB-CASE-004"
+          ],
+          "missing_keywords": [
+            "38mV"
+          ],
+          "missing_docs": []
+        },
+        {
+          "id": "H08",
+          "suite": "hard30",
+          "group": "colloquial_semantic",
+          "query": "为啥大卡车来这把枪充不了电老握手失败，旁边小轿车却充得好好的？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.0,
+          "top_doc_codes": [
+            "KB-MANUAL-001"
+          ],
+          "missing_keywords": [],
+          "missing_docs": []
+        },
+        {
+          "id": "H12",
+          "suite": "hard30",
+          "group": "multi_doc_hop",
+          "query": "直流桩报 DC-E104 绝缘报警，国标硬停机红线是多少欧姆每伏？若是绝缘监测板坏了换哪个备件编号？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.25,
+          "top_doc_codes": [
+            "KB-CASE-001",
+            "KB-XLSX-001",
+            "KB-FAULT-002",
+            "KB-XLSX-002"
+          ],
+          "missing_keywords": [],
+          "missing_docs": [
+            "KB-PDF-001"
+          ]
+        },
+        {
+          "id": "H14",
+          "suite": "hard30",
+          "group": "multi_doc_hop",
+          "query": "雷暴后发现防雷器窗口变红报 DC-E119，必须在多少小时内更换？对应的备件编号和额定放电电流是多少？",
+          "passed": false,
+          "hit1": false,
+          "hit4": false,
+          "mrr": 0.5,
+          "top_doc_codes": [
+            "KB-XLSX-001",
+            "KB-XLSX-002"
+          ],
+          "missing_keywords": [],
+          "missing_docs": [
+            "KB-PDF-005"
+          ]
+        }
+      ],
+      "fast_path_count": 13,
+      "fast_path_p50_ms": 4.0,
+      "slow_path_p50_ms": 467.3
+    }
+  }
+}

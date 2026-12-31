@@ -6,14 +6,73 @@
 
   <a-drawer
     v-model:open="open"
-    title="🤖 AI 运维调度 Copilot（多轮 ReAct + MCP）"
+    title="AI 运维调度 Copilot"
     placement="right"
-    :width="470"
-    :body-style="{ padding: 0, display: 'flex', flexDirection: 'column', height: '100%' }"
+    :width="480"
+    :body-style="{ padding: 0, display: 'flex', flexDirection: 'column', height: '100%', position: 'relative', overflow: 'hidden' }"
   >
     <template #extra>
-      <a-button size="small" @click="startNewSession">+ 新对话</a-button>
+      <a-space size="small">
+        <a-tooltip title="历史对话">
+          <a-button size="small" :type="historyOpen ? 'primary' : 'default'" :ghost="historyOpen" @click="toggleHistory">
+            <template #icon><HistoryOutlined /></template>
+            <span v-if="sessions.length" class="hist-count">{{ sessions.length }}</span>
+          </a-button>
+        </a-tooltip>
+        <a-tooltip title="开启新对话">
+          <a-button size="small" type="primary" ghost @click="startNewSession">
+            <template #icon><PlusOutlined /></template>
+            新对话
+          </a-button>
+        </a-tooltip>
+      </a-space>
     </template>
+
+    <!-- 左侧滑出式历史会话侧边栏（浮层遮罩，不挤压聊天区域） -->
+    <transition name="hist-slide">
+      <div v-if="historyOpen" class="hist-backdrop" @click="historyOpen = false">
+        <aside class="hist-sidebar" @click.stop>
+          <div class="hist-side-head">
+            <span class="hist-side-title">历史对话</span>
+            <button type="button" class="hist-icon-btn" aria-label="关闭历史对话" @click="historyOpen = false">
+              <CloseOutlined />
+            </button>
+          </div>
+          <div class="hist-new-wrap">
+            <a-button type="primary" block size="small" @click="startNewSession">
+              <template #icon><PlusOutlined /></template>
+              开启新对话
+            </a-button>
+          </div>
+          <div v-if="!sessions.length" class="hist-empty">暂无历史对话记录</div>
+          <div v-else class="hist-list">
+            <div
+              v-for="s in sessions"
+              :key="s.id"
+              class="hist-item"
+              :class="{ active: s.id === sessionId }"
+              @click="switchSession(s.id)"
+            >
+              <MessageOutlined class="hist-item-ico" />
+              <div class="hist-item-body">
+                <div class="hist-item-title">{{ s.title || '运维调度会话' }}</div>
+                <div class="hist-item-time">{{ formatTime(s.updated_at) }}</div>
+              </div>
+              <button
+                type="button"
+                class="hist-del-btn"
+                title="删除此会话"
+                aria-label="删除会话"
+                @click.stop="removeSession(s.id)"
+              >
+                <DeleteOutlined />
+              </button>
+            </div>
+          </div>
+          <div class="hist-side-foot">共 {{ sessions.length }} 条会话 · 仅本人可见</div>
+        </aside>
+      </div>
+    </transition>
 
     <div ref="scrollEl" class="drawer-body">
       <div v-if="!messages.length" class="welcome-box">
@@ -62,6 +121,21 @@
             <div v-if="card.type === 'admin_nav'" style="margin-top: 8px">
               <a-button size="small" type="primary" @click="goPath(card.path)">立即前往 ›</a-button>
             </div>
+            <div v-else-if="card.type === 'kb_citations'" class="kb-cite-list">
+              <div v-for="(c, idx2) in card.citations || []" :key="idx2" class="kb-cite-row">
+                <div class="kb-cite-title">
+                  <span>《{{ c.title }}》</span>
+                  <span class="kb-cite-ver">{{ c.version }}</span>
+                  <span v-if="c.rerank_score !== null && c.rerank_score !== undefined" class="kb-cite-score">
+                    精排 {{ Number(c.rerank_score).toFixed(3) }}
+                  </span>
+                </div>
+                <div class="kb-cite-path">{{ c.section_path }}</div>
+              </div>
+            </div>
+            <div v-else-if="card.type === 'kb_refusal'" class="kb-refusal-note">
+              已拦截库外或越权问题，杜绝大模型编造回答。
+            </div>
             <div v-else-if="card.type === 'push_feishu_report'" style="margin-top: 8px">
               <a-button size="small" type="primary" :loading="card._pushing" :disabled="card._pushed" @click="pushFeishu(card)">
                 {{ card._pushed ? '✅ 已推送飞书' : '📤 一键推送到飞书' }}
@@ -102,12 +176,21 @@
 import { nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
+import {
+  CloseOutlined,
+  DeleteOutlined,
+  HistoryOutlined,
+  MessageOutlined,
+  PlusOutlined,
+} from '@ant-design/icons-vue'
 import api from '../api/client'
 
 const router = useRouter()
 const open = ref(false)
 const scrollEl = ref<HTMLElement | null>(null)
 const sessionId = ref('')
+const sessions = ref<any[]>([])
+const historyOpen = ref(false)
 const messages = ref<any[]>([])
 const draft = ref('')
 const sending = ref(false)
@@ -115,12 +198,53 @@ const restored = ref(false)
 
 const adminPrompts = [
   '📈 总结今天全平台最紧急的3个风险和逾期单',
+  '🛡️ 储能电池舱热失控冒烟分级预警与消防处置红线',
+  '⚡ 直流桩报 DC-E104 绝缘报警的标准排查与处置步骤',
   '👷 12位师傅里谁最忙、谁最空闲可派单？',
   '📝 查看全员知识库技能考核成绩和薄弱点',
-  '🌤️ 上海和深圳今天实时天气与特巡预警',
-  '⚡ 张江站设备健康和当前分时电价策略',
   '📤 帮我生成一份平台运营简报推到飞书',
 ]
+
+function formatTime(iso?: string) {
+  if (!iso) return ''
+  return String(iso).replace('T', ' ').slice(5, 16)
+}
+
+async function fetchSessions() {
+  try {
+    const { data } = await api.get('/ai/copilot/sessions', { params: { channel: 'admin' } })
+    sessions.value = data.items || []
+  } catch {
+    sessions.value = []
+  }
+}
+
+async function toggleHistory() {
+  historyOpen.value = !historyOpen.value
+  if (historyOpen.value) await fetchSessions()
+}
+
+async function switchSession(id: string) {
+  try {
+    const res = await api.get(`/ai/copilot/sessions/${id}`)
+    sessionId.value = id
+    messages.value = (res.data.messages || []).map((m: any) => ({ ...m, _show: false }))
+    historyOpen.value = false
+    scrollToBottom()
+  } catch {
+    message.error('加载历史对话失败')
+  }
+}
+
+async function removeSession(id: string) {
+  await api.delete(`/ai/copilot/sessions/${id}`)
+  sessions.value = sessions.value.filter((s) => s.id !== id)
+  if (sessionId.value === id) {
+    sessionId.value = ''
+    messages.value = []
+  }
+  message.success('已删除历史会话')
+}
 
 function scrollToBottom() {
   nextTick(() => {
@@ -132,13 +256,10 @@ async function restoreSession() {
   if (restored.value) return
   restored.value = true
   try {
-    const { data } = await api.get('/ai/copilot/sessions', { params: { channel: 'admin' } })
-    const latest = (data.items || [])[0]
+    await fetchSessions()
+    const latest = sessions.value[0]
     if (latest) {
-      sessionId.value = latest.id
-      const res = await api.get(`/ai/copilot/sessions/${latest.id}`)
-      messages.value = (res.data.messages || []).map((m: any) => ({ ...m, _show: false }))
-      scrollToBottom()
+      await switchSession(latest.id)
     }
   } catch {
     // ignore
@@ -152,6 +273,7 @@ watch(open, (v) => {
 function startNewSession() {
   sessionId.value = ''
   messages.value = []
+  historyOpen.value = false
   message.success('已开启新对话')
 }
 
@@ -178,6 +300,7 @@ async function sendText(custom?: string) {
       follow_ups: data.follow_ups || [],
       _show: false,
     })
+    fetchSessions()
     scrollToBottom()
   } catch {
     message.error('AI 助手响应失败，请稍后重试')
@@ -242,6 +365,171 @@ function openUrl(url: string) {
   padding: 16px;
   background: #f8fafc;
 }
+.hist-count {
+  margin-left: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.hist-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: rgba(15, 23, 42, 0.24);
+  display: flex;
+  justify-content: flex-start;
+}
+.hist-sidebar {
+  width: 280px;
+  max-width: 82%;
+  height: 100%;
+  background: #ffffff;
+  border-right: 1px solid #e2e8f0;
+  box-shadow: 8px 0 24px rgba(15, 23, 42, 0.12);
+  display: flex;
+  flex-direction: column;
+}
+.hist-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.hist-side-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
+}
+.hist-icon-btn {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.hist-icon-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.hist-new-wrap {
+  padding: 10px 12px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.hist-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  color: #94a3b8;
+}
+.hist-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hist-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.hist-item:hover {
+  background: #f8fafc;
+}
+.hist-item.active {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+.hist-item-ico {
+  font-size: 13px;
+  color: #64748b;
+  flex-shrink: 0;
+}
+.hist-item.active .hist-item-ico {
+  color: #2563eb;
+}
+.hist-item-body {
+  flex: 1;
+  min-width: 0;
+}
+.hist-item-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hist-item.active .hist-item-title {
+  font-weight: 600;
+  color: #1d4ed8;
+}
+.hist-item-time {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.hist-del-btn {
+  opacity: 0;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #94a3b8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+.hist-item:hover .hist-del-btn,
+.hist-item.active .hist-del-btn {
+  opacity: 1;
+}
+.hist-del-btn:hover {
+  background: #fee2e2;
+  color: #dc2626;
+}
+.hist-side-foot {
+  padding: 9px 14px;
+  font-size: 11px;
+  color: #94a3b8;
+  border-top: 1px solid #f1f5f9;
+  font-variant-numeric: tabular-nums;
+}
+.hist-slide-enter-active,
+.hist-slide-leave-active {
+  transition: opacity 0.18s ease;
+}
+.hist-slide-enter-active .hist-sidebar,
+.hist-slide-leave-active .hist-sidebar {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hist-slide-enter-from,
+.hist-slide-leave-to {
+  opacity: 0;
+}
+.hist-slide-enter-from .hist-sidebar,
+.hist-slide-leave-to .hist-sidebar {
+  transform: translateX(-100%);
+}
 .welcome-box {
   background: #ffffff;
   border: 1px solid #e2e8f0;
@@ -303,9 +591,58 @@ function openUrl(url: string) {
   margin-top: 8px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  border-left: 4px solid #2563eb;
   border-radius: 10px;
   padding: 10px 12px;
+}
+.kb-cite-list {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kb-cite-row {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+.kb-cite-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0f172a;
+}
+.kb-cite-ver {
+  font-size: 11px;
+  color: #475569;
+  background: #e2e8f0;
+  border-radius: 4px;
+  padding: 0 5px;
+}
+.kb-cite-score {
+  font-size: 11px;
+  color: #6d28d9;
+  background: #f5f3ff;
+  border-radius: 4px;
+  padding: 0 5px;
+  font-variant-numeric: tabular-nums;
+}
+.kb-cite-path {
+  font-size: 11px;
+  color: #475569;
+  margin-top: 3px;
+}
+.kb-refusal-note {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 6px;
+  padding: 6px 8px;
 }
 .drawer-footer {
   display: flex;

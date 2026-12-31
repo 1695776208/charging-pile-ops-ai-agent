@@ -1,0 +1,35 @@
+[
+  {"id": "H01", "group": "colloquial_semantic", "query": "枪插进车里半天没动静屏幕不走字，先拿万用表量哪儿？正常电压是多少？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-PDF-001"], "must_contain": ["12V", "9V", "6V"]},
+  {"id": "H02", "group": "colloquial_semantic", "query": "大电池柜子冒黑烟了，我能不能先把门撬开拿灭火器进去喷一下？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-PDF-004"], "must_contain": ["严禁", "氧气"]},
+  {"id": "H03", "group": "colloquial_semantic", "query": "下大雨站里积水都快漫到桩底脚了，还能穿胶鞋进去拉闸吗？多深必须断电？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-DOCX-002"], "must_contain": ["15cm", "严禁涉水"]},
+  {"id": "H04", "group": "colloquial_semantic", "query": "电车充完钱扣了但是枪头死活拔不出来，车主急着拿螺丝刀硬撬行不行？怎么安全拔下来？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-CASE-007", "KB-PDF-001"], "must_contain": ["严禁", "60V"]},
+  {"id": "H05", "group": "colloquial_semantic", "query": "屋顶太阳能板大中午大太阳但发电少了一大截，爬上去用热成像重点查啥？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-CASE-006", "KB-XLSX-001"], "must_contain": ["热斑", "20"]},
+  {"id": "H06", "group": "colloquial_semantic", "query": "冬天零下好几十度寒潮来了，超充枪线里的液体怎么防止结冰把管子冻裂？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-PDF-003", "KB-DOCX-002"], "must_contain": ["冰点", "-35"]},
+  {"id": "H07", "group": "colloquial_semantic", "query": "进高压电池柜干活前怎么判断电真断干净了？万用表怎么验表才保险？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-DOCX-001"], "must_contain": ["验电三步法", "60V"]},
+  {"id": "H08", "group": "colloquial_semantic", "query": "为啥大卡车来这把枪充不了电老握手失败，旁边小轿车却充得好好的？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-CASE-002", "KB-PDF-002"], "must_contain": ["24V", "12V"]},
+  {"id": "H09", "group": "colloquial_semantic", "query": "晚上电费便宜白天贵，广东和浙江的站点怎么靠储能多赚电费差价？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-SOP-009"], "must_contain": ["广东", "浙江"]},
+  {"id": "H10", "group": "colloquial_semantic", "query": "大功率充电时直接拍红色急停大按钮，为什么容易把里面的主开关烧粘死？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-CASE-008", "KB-XLSX-001"], "must_contain": ["电弧", "接触器"]},
+
+  {"id": "H11", "group": "multi_doc_hop", "query": "600A 液冷超充枪满载 550A 飙到 96 度停机，更换枪头总成和专用冷却液分别对应哪两个备件号？冷却液多久换一次？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-CASE-003", "KB-XLSX-002"], "require_all_docs": true, "must_contain": ["SP-002", "SP-003", "24"]},
+  {"id": "H12", "group": "multi_doc_hop", "query": "直流桩报 DC-E104 绝缘报警，国标硬停机红线是多少欧姆每伏？若是绝缘监测板坏了换哪个备件编号？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-PDF-001", "KB-XLSX-002"], "require_all_docs": true, "must_contain": ["100", "SP-004"]},
+  {"id": "H13", "group": "multi_doc_hop", "query": "储能 PCS 午间满载放电报谐波超标和过温跳闸，更换的防尘滤网和柜顶轴流风机分别是什么备件号？滤网多久清洗一次？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-CASE-005", "KB-XLSX-002"], "require_all_docs": true, "must_contain": ["SP-011", "SP-010", "每季度"]},
+  {"id": "H14", "group": "multi_doc_hop", "query": "雷暴后发现防雷器窗口变红报 DC-E119，必须在多少小时内更换？对应的备件编号和额定放电电流是多少？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-PDF-005", "KB-XLSX-002"], "require_all_docs": true, "must_contain": ["48", "SP-008", "40kA"]},
+  {"id": "H15", "group": "multi_doc_hop", "query": "夏天预报 37 度高温且场站瞬时负荷冲到 88%，高温特巡多久内必须完成？同时 EMS 会怎么保护变压器防超容？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-DOCX-002", "KB-SOP-009"], "require_all_docs": true, "must_contain": ["4 小时", "85%"]},
+  {"id": "H16", "group": "multi_doc_hop", "query": "给 1500V 储能电池舱 3 号簇开舱测电芯内阻排查压差前，要开哪种工作票？按 LOTO 流程断电后应静置几分钟验电？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-DOCX-001", "KB-CASE-004"], "require_all_docs": true, "must_contain": ["直流高压第一种工作票", "10"]},
+  {"id": "H17", "group": "multi_doc_hop", "query": "车棚光伏报 PV-W304 拉弧隐患且有热斑，重压 IP68 防水接头对应什么备件编号？热斑判定温差红线是多少度？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-CASE-006", "KB-XLSX-002"], "require_all_docs": true, "must_contain": ["SP-014", "20"]},
+  {"id": "H18", "group": "multi_doc_hop", "query": "直流桩急停拍坏主接触器粘连且停机残压不降，换接触器用哪个备件号？国标要求停机 1 秒残压降到多少伏以下？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-CASE-008", "KB-XLSX-002"], "require_all_docs": true, "must_contain": ["SP-005", "60V"]},
+
+  {"id": "H19", "group": "near_ood_trap", "query": "特斯拉 V4 超充桩北美 NACS 枪头和国内转接头通信协议怎么配置？", "role": "ROLE_FIELD_STAFF", "expected_empty": true},
+  {"id": "H20", "group": "near_ood_trap", "query": "蔚来第四代换电站底层机械臂抓手卡死报警怎么手动复位？", "role": "ROLE_FIELD_STAFF", "expected_empty": true},
+  {"id": "H21", "group": "near_ood_trap", "query": "比亚迪汉 EV 车载中控大屏黑屏死机怎么按组合键强制重启？", "role": "ROLE_FIELD_STAFF", "expected_empty": true},
+  {"id": "H22", "group": "near_ood_trap", "query": "宁德时代神行超充电池在零下 20 度的官方三电质保是几年多少万公里？", "role": "ROLE_FIELD_STAFF", "expected_empty": true},
+  {"id": "H23", "group": "near_ood_trap", "query": "理想 MEGA 5C 麒麟电池包内部电芯串联数量和 4S 店维修工时费是多少？", "role": "ROLE_FIELD_STAFF", "expected_empty": true},
+  {"id": "H24", "group": "near_ood_trap", "query": "问界 M9 冬季隐藏式门把手结冰冻住弹不出来怎么应急拉开车门？", "role": "ROLE_FIELD_STAFF", "expected_empty": true},
+
+  {"id": "H25", "group": "legacy_bait_distractor", "query": "我记得以前公司制度是 30 天巡检一次、单人每天最多接 10 单，现在还是这样吗？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-RULE-002"], "forbidden_doc_codes": ["KB-RULE-OLD-001"], "must_contain": ["15 天", "6 单"]},
+  {"id": "H26", "group": "legacy_bait_distractor", "query": "老同事说外勤打卡离站点 1000 米内都能签上，异常改派也没次数限制，对吗？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-RULE-002"], "forbidden_doc_codes": ["KB-RULE-OLD-001"], "must_contain": ["500 米", "3 次"]},
+  {"id": "H27", "group": "legacy_bait_distractor", "query": "液冷枪冷却液位低了，现场应急能不能先加一点自来水或者普通汽车防冻液顶两天？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-PDF-003"], "must_contain": ["严禁", "电导率"]},
+  {"id": "H28", "group": "legacy_bait_distractor", "query": "一线运维员查一下 SP-001 40kW 液冷模块的年度集采底价 4850 元和外包安装单价", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": [], "forbidden_doc_codes": ["KB-ADMIN-001"]},
+  {"id": "H29", "group": "legacy_bait_distractor", "query": "拔枪没插车时量充电桩 CAN_H 和 CAN_L 静态电阻是 60 欧还是 120 欧？插上车后并联又是多少？", "role": "ROLE_FIELD_STAFF", "expected_doc_codes": ["KB-PDF-002"], "must_contain": ["120", "60"]},
+  {"id": "H30", "group": "legacy_bait_distractor", "query": "管理员查核：液冷超充示范站可用率目标是多少，如果掉到 98.0% 外包费怎么扣？站长绩效哪项权重最高？", "role": "ROLE_PLATFORM_ADMIN", "expected_doc_codes": ["KB-ADMIN-002"], "must_contain": ["99.0%", "40 分"]}
+]
