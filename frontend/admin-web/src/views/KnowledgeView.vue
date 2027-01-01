@@ -1,6 +1,6 @@
 <template>
   <div :class="embedded ? '' : 'page-card'">
-    <div class="section-heading">
+    <div class="section-heading" style="flex-wrap: wrap; gap: 10px">
       <div class="kb-heading-left">
         <span class="section-heading-title">运维知识库管理</span>
         <span v-if="vectorStatus" class="kb-engine-summary">
@@ -12,7 +12,7 @@
           <span v-if="vectorStatus.mineru_cloud_configured">MinerU 云端解析</span>
         </span>
       </div>
-      <a-space>
+      <a-space wrap>
         <a-button @click="openTasksDrawer">
           <template #icon><ClockCircleOutlined /></template>
           异步入库队列
@@ -194,9 +194,12 @@
           </div>
         </template>
       </a-table-column>
-      <a-table-column title="内容简介">
+      <a-table-column title="内容简介" :ellipsis="true">
         <template #default="{ record }">
-          <span class="kb-summary-text">{{ cleanText(record.summary).slice(0, 95) }}</span>
+          <span
+            class="kb-summary-text"
+            style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden"
+          >{{ cleanText(record.summary).slice(0, 95) }}</span>
         </template>
       </a-table-column>
       <a-table-column title="操作" width="136">
