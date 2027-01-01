@@ -1,0 +1,73 @@
+{
+  "task": "charging_copilot",
+  "version": "v2_base",
+  "base_model": "BAAI/bge-base-zh-v1.5",
+  "labels": [
+    "kb_troubleshoot",
+    "personal_ops",
+    "route_and_env",
+    "report_and_quiz",
+    "admin_analytics",
+    "chitchat",
+    "multi_domain"
+  ],
+  "label2id": {
+    "kb_troubleshoot": 0,
+    "personal_ops": 1,
+    "route_and_env": 2,
+    "report_and_quiz": 3,
+    "admin_analytics": 4,
+    "chitchat": 5,
+    "multi_domain": 6
+  },
+  "id2label": {
+    "0": "kb_troubleshoot",
+    "1": "personal_ops",
+    "2": "route_and_env",
+    "3": "report_and_quiz",
+    "4": "admin_analytics",
+    "5": "chitchat",
+    "6": "multi_domain"
+  },
+  "max_length": 128,
+  "temperature": 0.7122,
+  "confidence_threshold": 0.72,
+  "high_confidence_threshold": 0.86,
+  "model_file": "model_int8.onnx",
+  "sizes_mb": {
+    "fp32": 390.43,
+    "int8": 146.38
+  },
+  "calibration": {
+    "val_ece_raw": 0.0909,
+    "val_ece_calibrated": 0.0324
+  },
+  "val_best_macro_f1": 0.9066,
+  "hard_test_metrics": {
+    "onnx_fp32": {
+      "accuracy": 0.7821,
+      "macro_f1": 0.7553,
+      "size_mb": 390.43
+    },
+    "onnx_int8": {
+      "accuracy": 0.7692,
+      "macro_f1": 0.753,
+      "size_mb": 146.38
+    },
+    "int8_f1_drop_pp": 0.23,
+    "onnx_int8_naive": {
+      "accuracy": 0.6923,
+      "macro_f1": 0.6576,
+      "ece": 0.2059
+    }
+  },
+  "data_counts": {
+    "train": 861,
+    "val": 154,
+    "hard_test": 156
+  },
+  "train_seconds": 192.3,
+  "naive_int8_f1": 0.6576,
+  "selective_int8_f1": 0.753,
+  "quant_strategy": "selective_matmul_pc_quint8"
+}

@@ -1,16 +1,18 @@
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import re
 import time
 from datetime import date, datetime, timedelta
-from typing import Any, Optional
+from typing import Any, AsyncIterator, Optional
 
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.exam_service import exam_service
+from app.agents.intent_router import charging_intent_router
 from app.agents.llm_client import clean_plain_text, llm_gateway
 from app.core.config import get_settings
 from app.core.security import CurrentUserContext
@@ -1431,21 +1433,65 @@ class OpsCopilotAgent:
             llm_messages.append({"role": pm.role, "content": pm.content[: self.MAX_MSG_CHARS]})
         llm_messages.append({"role": "user", "content": message_text.strip()})
 
-        tools = self._build_tool_schemas(user)
+        # 1.5 本地 INT8 ONNX 三级漏斗路由（L0 精确规则 → L1 ONNX + 温度校准 → L2 门控 / RBAC 硬隔离）
+        prev_user_ctx = ""
+        for pm in reversed(window_msgs):
+            if pm.role == "user" and (pm.content or "").strip():
+                prev_user_ctx = re.sub(r"\s+", " ", pm.content.strip())[:48]
+                break
+        route_decision = charging_intent_router.classify(
+            message_text,
+            is_admin=is_admin,
+            prev_context=prev_user_ctx,
+        )
+
+        tools_all = self._build_tool_schemas(user)
+        if route_decision.allowed_tool_names is not None:
+            tools = [t for t in tools_all if t.get("function", {}).get("name") in route_decision.allowed_tool_names]
+            # 防御性保护：裁剪为空但非阻断/非寒暄时退回全量 RBAC 工具
+            if not tools and not route_decision.rbac_blocked and not route_decision.fast_chitchat:
+                tools = tools_all
+        else:
+            tools = tools_all
+
         tool_traces: list[dict[str, Any]] = []
         action_cards: list[dict[str, Any]] = []
         final_answer = ""
         model_used = "deterministic-copilot"
 
+        # L0/L1 高置信快速通道：RBAC 越权拦截 / 纯寒暄秒回（<15ms，0 Token）
+        if route_decision.rbac_blocked:
+            final_answer = (
+                f"抱歉，{user.real_name}，您当前是一线运维工程师权限，"
+                "全平台大盘风险、12人团队忙闲排行与全员考核统计仅对调度管理员开放。"
+                "如需查询您本人的业绩排名、在手工单、请假进度、跑单路线或故障排查规范，随时告诉我！"
+            )
+            model_used = f"intent-router:{route_decision.source}"
+        elif route_decision.fast_chitchat:
+            low_q = message_text.strip().lower()
+            if any(w in low_q for w in ("谢", "感谢", "辛苦")):
+                final_answer = "不客气！现场注意安全，有故障排查、路线规划或汇报需要随时叫我。"
+            elif any(w in low_q for w in ("再见", "拜拜", "先去忙", "回头")):
+                final_answer = "好的，路上和现场注意安全，有需要随时找我！"
+            elif any(w in low_q for w in ("收到", "明白", "好的", "好滴", "了解", "嗯")):
+                final_answer = "收到！还有其他要查的随时跟我说。"
+            else:
+                final_answer = (
+                    f"你好，{user.real_name}！我是充电桩运维 Copilot。"
+                    "你可以直接问我故障排查/消防规范、个人业绩与待办工单、多站高德路线、实时天气电价，或让我帮你写日报推飞书、出模拟考题。"
+                )
+            model_used = f"intent-router:{route_decision.source}"
+
         # 2. 原生 Function Calling ReAct 循环（最多 3 轮工具调用）
-        first_try = await llm_gateway.chat_with_tools(messages=llm_messages, tools=tools)
+        first_try = None if final_answer else await llm_gateway.chat_with_tools(messages=llm_messages, tools=tools)
         if first_try is not None:
             model_used = first_try["model"]
             cur_resp = first_try
 
-            # 强制 RAG V3 查证护栏：若模型未调任何工具，但用户问题明显属于运维知识/异常排障/安全红线/制度/底价/外部车企陷阱，
-            # 自动先执行一次 rag_search_knowledge 并将真实检索结果（含 0 命中拒答指令）喂回模型生成，杜绝跳过知识库自由发挥！
-            if not (cur_resp.get("tool_calls") or []) and self._needs_kb_grounding(message_text):
+            # 强制 RAG V3 查证护栏：与本地 ONNX 路由器判定 `force_kb_grounding` 取并集，杜绝漏查知识库自由发挥！
+            if not (cur_resp.get("tool_calls") or []) and (
+                route_decision.force_kb_grounding or self._needs_kb_grounding(message_text)
+            ):
                 t_res, trace = await self._execute_tool(
                     db,
                     user,
@@ -1589,6 +1635,338 @@ class OpsCopilotAgent:
             "follow_ups": follow_ups,
             "model_used": model_used,
             "memory_state": memory_state,
+            "router_decision": route_decision.to_dict(),
+        }
+
+    async def chat_stream(
+        self,
+        db: AsyncSession,
+        *,
+        user: CurrentUserContext,
+        message_text: str,
+        session_id: Optional[str] = None,
+        channel: str = "h5",
+        origin_lat: Optional[float] = None,
+        origin_lng: Optional[float] = None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """标准 SSE 流式多轮 Copilot：路由毫秒推送 -> 工具阶段事件 -> 真 Token 逐字输出 -> 落库收口。"""
+        # 1. 加载或创建持久化多轮会话
+        session: Optional[AIChatSession] = None
+        if session_id:
+            session = (
+                await db.execute(select(AIChatSession).where(AIChatSession.id == session_id, AIChatSession.user_id == user.id))
+            ).scalar_one_or_none()
+        if not session:
+            session = AIChatSession(
+                user_id=user.id,
+                title=message_text.strip()[:30] or "新对话",
+                channel=channel,
+            )
+            db.add(session)
+            await db.flush()
+
+        all_prev_msgs = (
+            await db.execute(
+                select(AIChatMessage)
+                .where(AIChatMessage.session_id == session.id)
+                .order_by(AIChatMessage.created_at)
+            )
+        ).scalars().all()
+        window_msgs, memory_summary, compressed_cnt, raw_overflow_chars = await self._compress_overflow_memory(
+            session, list(all_prev_msgs)
+        )
+
+        db.add(AIChatMessage(session_id=session.id, role="user", content=message_text.strip()))
+        session.updated_at = datetime.utcnow()
+        await db.flush()
+
+        is_admin = user.data_scope in ("platform", "project", "station")
+
+        # 1.5 本地 INT8 ONNX 三级漏斗路由 -> 第一时间推给前端渲染彩色徽章
+        prev_user_ctx = ""
+        for pm in reversed(window_msgs):
+            if pm.role == "user" and (pm.content or "").strip():
+                prev_user_ctx = re.sub(r"\s+", " ", pm.content.strip())[:48]
+                break
+        route_decision = charging_intent_router.classify(
+            message_text,
+            is_admin=is_admin,
+            prev_context=prev_user_ctx,
+        )
+        yield {"event": "router", "data": route_decision.to_dict()}
+
+        async def _emit_chunks(text: str, step: int = 4, delay: float = 0.012):
+            for i in range(0, len(text), step):
+                yield {"event": "token", "data": {"delta": text[i : i + step]}}
+                if delay > 0:
+                    await asyncio.sleep(delay)
+
+        tool_traces: list[dict[str, Any]] = []
+        action_cards: list[dict[str, Any]] = []
+        final_answer = ""
+        model_used = "deterministic-copilot"
+
+        # 快速通道：RBAC 越权拦截 / 纯寒暄秒回（0 Token，不调大模型）
+        if route_decision.rbac_blocked:
+            final_answer = (
+                f"抱歉，{user.real_name}，您当前是一线运维工程师权限，"
+                "全平台大盘风险、12人团队忙闲排行与全员考核统计仅对调度管理员开放。"
+                "如需查询您本人的业绩排名、在手工单、请假进度、跑单路线或故障排查规范，随时告诉我！"
+            )
+            model_used = f"intent-router:{route_decision.source}"
+            async for ev in _emit_chunks(final_answer, step=5, delay=0.01):
+                yield ev
+        elif route_decision.fast_chitchat:
+            low_q = message_text.strip().lower()
+            if any(w in low_q for w in ("谢", "感谢", "辛苦")):
+                final_answer = "不客气！现场注意安全，有故障排查、路线规划或汇报需要随时叫我。"
+            elif any(w in low_q for w in ("再见", "拜拜", "先去忙", "回头")):
+                final_answer = "好的，路上和现场注意安全，有需要随时找我！"
+            elif any(w in low_q for w in ("收到", "明白", "好的", "好滴", "了解", "嗯")):
+                final_answer = "收到！还有其他要查的随时跟我说。"
+            else:
+                final_answer = (
+                    f"你好，{user.real_name}！我是充电桩运维 Copilot。"
+                    "你可以直接问我故障排查/消防规范、个人业绩与待办工单、多站高德路线、实时天气电价，或让我帮你写日报推飞书、出模拟考题。"
+                )
+            model_used = f"intent-router:{route_decision.source}"
+            async for ev in _emit_chunks(final_answer, step=5, delay=0.01):
+                yield ev
+        else:
+            role_desc = (
+                "平台调度管理员（拥有全平台大盘、12人团队调度与考核查看权限）"
+                if is_admin
+                else f"一线运维工程师「{user.real_name}」（仅可查询本人业绩/工单/请假、多站路线规划、公共知识库、实时天气电价与个人飞书汇报）"
+            )
+            param_rows = (await db.execute(select(SysParam))).scalars().all()
+            pmap = {p.param_key: (p.param_value or {}) for p in param_rows}
+            wo_r = pmap.get("work_order_rules", {})
+            insp_r = pmap.get("inspection_rules", {})
+            rem_r = pmap.get("reminder_rules", {})
+            ai_sw = pmap.get("ai_switches", {})
+            runtime_rules_block = (
+                "\n\n【当前平台实时生效的系统参数配置】\n"
+                f"- 默认周期巡检间隔：每 {int(wo_r.get('periodic_cycle_days', 15))} 天一次\n"
+                f"- 每位师傅每日最多接单上限：{int(wo_r.get('max_daily_subtasks_per_staff', 6))} 单\n"
+                f"- 现场 GPS 签到允许定位偏差：{int(insp_r.get('gps_max_distance_meters', 500))} 米\n"
+                f"- 工单快到期提前提醒：{int(rem_r.get('due_soon_hours', 12))} 小时\n"
+                f"- 高温特巡触发阈值：≥ {int(insp_r.get('high_temp_alert_c', 35))} ℃\n"
+                f"- 寒潮特巡触发阈值：≤ {int(insp_r.get('low_temp_alert_c', 5))} ℃\n"
+                f"- 高峰负荷特巡触发阈值：≥ {int(insp_r.get('peak_load_alert_pct', 85))}%\n"
+                f"- 自动预警高温/高峰特巡开关：{'已开启' if ai_sw.get('auto_special_patrol_advisory', True) else '已关闭'}\n"
+                f"- AI 派单需人工确认：{'必须确认' if ai_sw.get('require_human_confirmation', True) else '自动派发'}\n"
+                f"- 巡检异常必须上传照片：{'必填' if insp_r.get('require_photo_on_abnormal', True) else '选填'}\n"
+            )
+            memory_block = (
+                f"\n\n【历史对话上下文压缩摘要（已压缩前 {compressed_cnt} 条早期消息）】\n{memory_summary}\n"
+                if (compressed_cnt > 0 and memory_summary)
+                else ""
+            )
+            system_prompt = (
+                f"你是充电桩运维管理 AI 平台的专属智能助手 Copilot。当前对话用户是：{role_desc}，今天日期：{date.today()}。\n"
+                "工作原则：\n"
+                "1. 凡涉及设备故障码、现场异常、消防安全红线、国标规范、备件规格/采购底价、巡检周期/制度或外部车企问题，第一步必须先调用 rag_search_knowledge 检索知识库。\n"
+                "2. 严格依据知识库原文与实时配置回答并标注《标题》；若 refusal_triggered=true 必须直接安全拒答，严禁编造。\n"
+                "3. 实时数据、个人业绩、手头工单、多站路线、天气电价、请假、工作汇报、模拟考核均须先调用对应工具。\n"
+                "4. 纯中文清晰分点，不要使用 Markdown 表格符号 | 或 ### 标题。"
+                f"{runtime_rules_block}"
+                f"{memory_block}"
+            )
+            llm_messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
+            for pm in window_msgs:
+                llm_messages.append({"role": pm.role, "content": pm.content[: self.MAX_MSG_CHARS]})
+            llm_messages.append({"role": "user", "content": message_text.strip()})
+
+            tools_all = self._build_tool_schemas(user)
+            if route_decision.allowed_tool_names is not None:
+                tools = [t for t in tools_all if t.get("function", {}).get("name") in route_decision.allowed_tool_names]
+                if not tools:
+                    tools = tools_all
+            else:
+                tools = tools_all
+
+            # 若命中强制 RAG 查证护栏，先直接查库并推 tool_start / tool_done，再流式作答（避免首轮干等 LLM 才决定调 RAG！）
+            rag_pre_called = False
+            if route_decision.force_kb_grounding or self._needs_kb_grounding(message_text):
+                rag_pre_called = True
+                yield {"event": "tool_start", "data": {"tool": "rag_search_knowledge", "label": TOOL_LABELS.get("rag_search_knowledge", "RAG 知识库检索")}}
+                prev_card_n = len(action_cards)
+                t_res, trace = await self._execute_tool(
+                    db,
+                    user,
+                    "rag_search_knowledge",
+                    {"query": message_text.strip()},
+                    action_cards,
+                    origin_lat=origin_lat,
+                    origin_lng=origin_lng,
+                )
+                tool_traces.append(trace)
+                new_cards = action_cards[prev_card_n:]
+                yield {"event": "tool_done", "data": {"trace": trace, "new_cards": new_cards}}
+                synth_call_id = "call_rag_v3_stream_pre"
+                llm_messages.append(
+                    {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": synth_call_id,
+                                "type": "function",
+                                "function": {
+                                    "name": "rag_search_knowledge",
+                                    "arguments": json.dumps({"query": message_text.strip()}, ensure_ascii=False),
+                                },
+                            }
+                        ],
+                    }
+                )
+                llm_messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": synth_call_id,
+                        "content": json.dumps(t_res, ensure_ascii=False)[:3500],
+                    }
+                )
+
+            yield {"event": "status", "data": {"text": "正在思考并流式生成..."}}
+
+            stream_unavailable = False
+            max_rounds = 1 if rag_pre_called and len(tools) == 1 else 3
+            for round_idx in range(max_rounds):
+                round_tools = [] if (rag_pre_called and len(tools) == 1) else tools
+                final_ev: Optional[dict[str, Any]] = None
+                streamed_text = ""
+                async for sev in llm_gateway.stream_chat_with_tools(messages=llm_messages, tools=round_tools):
+                    stype = sev.get("type")
+                    if stype == "token":
+                        delta = sev.get("delta") or ""
+                        streamed_text += delta
+                        model_used = sev.get("model", model_used)
+                        yield {"event": "token", "data": {"delta": delta}}
+                    elif stype == "final":
+                        final_ev = sev
+                        model_used = sev.get("model", model_used)
+                    elif stype == "unavailable":
+                        stream_unavailable = True
+
+                if stream_unavailable or final_ev is None:
+                    break
+
+                tcalls = final_ev.get("tool_calls") or []
+                if not tcalls:
+                    final_answer = final_ev.get("content") or streamed_text
+                    break
+
+                llm_messages.append(
+                    {
+                        "role": "assistant",
+                        "content": final_ev.get("content") or "",
+                        "tool_calls": [
+                            {
+                                "id": tc["id"],
+                                "type": "function",
+                                "function": {"name": tc["name"], "arguments": tc["arguments"]},
+                            }
+                            for tc in tcalls
+                        ],
+                    }
+                )
+                for tc in tcalls:
+                    tname = tc["name"]
+                    yield {"event": "tool_start", "data": {"tool": tname, "label": TOOL_LABELS.get(tname, tname)}}
+                    try:
+                        parsed_args = json.loads(tc["arguments"]) if isinstance(tc["arguments"], str) else (tc["arguments"] or {})
+                    except Exception:
+                        parsed_args = {}
+                    prev_cn = len(action_cards)
+                    t_res, trace = await self._execute_tool(
+                        db,
+                        user,
+                        tname,
+                        parsed_args,
+                        action_cards,
+                        origin_lat=origin_lat,
+                        origin_lng=origin_lng,
+                    )
+                    tool_traces.append(trace)
+                    yield {"event": "tool_done", "data": {"trace": trace, "new_cards": action_cards[prev_cn:]}}
+                    llm_messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": tc["id"],
+                            "content": json.dumps(t_res, ensure_ascii=False)[:3500],
+                        }
+                    )
+                if round_idx == max_rounds - 1:
+                    # 最终总结轮：强制关闭 tools 纯流式输出
+                    yield {"event": "status", "data": {"text": "工具调用完毕，正在汇总输出..."}}
+                    sum_text = ""
+                    async for sev in llm_gateway.stream_chat_with_tools(messages=llm_messages, tools=[]):
+                        if sev.get("type") == "token":
+                            d = sev.get("delta") or ""
+                            sum_text += d
+                            yield {"event": "token", "data": {"delta": d}}
+                        elif sev.get("type") == "final":
+                            final_answer = sev.get("content") or sum_text
+                            model_used = sev.get("model", model_used)
+
+            # 在线 LLM 不可用时无缝切入确定性多工具兜底并做微流式输出
+            if not final_answer:
+                fb_answer, fb_traces, fb_cards, fb_model = await self._deterministic_fallback_chat(
+                    db, user, message_text, origin_lat=origin_lat, origin_lng=origin_lng
+                )
+                final_answer = fb_answer
+                model_used = fb_model
+                if not tool_traces:
+                    tool_traces = fb_traces
+                    for tr in fb_traces:
+                        yield {"event": "tool_done", "data": {"trace": tr, "new_cards": []}}
+                if not action_cards:
+                    action_cards = fb_cards
+                    if fb_cards:
+                        yield {"event": "cards", "data": {"action_cards": fb_cards}}
+                async for ev in _emit_chunks(final_answer, step=5, delay=0.012):
+                    yield ev
+
+        final_answer = clean_plain_text(final_answer, max_len=1600)
+        for c in action_cards:
+            if c.get("type") == "push_feishu_report" and not c.get("report_content"):
+                c["report_content"] = final_answer
+
+        follow_ups = self._build_follow_ups(user, tool_traces)
+        ai_msg = AIChatMessage(
+            session_id=session.id,
+            role="assistant",
+            content=final_answer,
+            tool_traces=tool_traces,
+            action_cards=action_cards,
+            follow_ups=follow_ups,
+            model_used=model_used,
+        )
+        db.add(ai_msg)
+        await db.commit()
+
+        total_after = len(all_prev_msgs) + 2
+        memory_state = self.build_memory_state(
+            total_messages=total_after,
+            compressed_messages=compressed_cnt,
+            memory_summary=memory_summary,
+            raw_overflow_chars=raw_overflow_chars,
+        )
+        yield {
+            "event": "done",
+            "data": {
+                "session_id": session.id,
+                "session_title": session.title,
+                "message_id": ai_msg.id,
+                "answer": final_answer,
+                "tool_traces": tool_traces,
+                "action_cards": action_cards,
+                "follow_ups": follow_ups,
+                "model_used": model_used,
+                "memory_state": memory_state,
+                "router_decision": route_decision.to_dict(),
+            },
         }
 
 

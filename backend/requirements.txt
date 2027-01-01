@@ -66,3 +66,7 @@ prometheus-client>=0.21.0
 # Testing
 pytest==9.2.0
 pytest-asyncio>=0.24.0
+
+# Local INT8 ONNX intent router (zero PyTorch inference dependency)
+onnxruntime>=1.20.0
+tokenizers>=0.20.0

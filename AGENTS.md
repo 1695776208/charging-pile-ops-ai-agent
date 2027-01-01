@@ -35,7 +35,8 @@ backend/app/
 │   ├── checkpointer.py          # 真持久化 Checkpointer（AsyncPostgresSaver / WAL AsyncSqliteSaver）
 │   ├── multi_agents.py          # 多 Agent 节点实现
 │   ├── solver.py                # 确定性多约束过滤与方案生成（见第 4 节校准）
-│   ├── copilot_agent.py         # PC 端 & 员工端双端多轮 ReAct Copilot（按角色隔离工具，含 RAG V3 溯源/拒答卡片、6条滑动窗口+滚动摘要上下文压缩）
+│   ├── copilot_agent.py         # PC 端 & 员工端双端多轮 ReAct Copilot（接入本地 Selective-INT8 ONNX 三级漏斗路由器、SSE 真流式输出 `/api/v1/ai/copilot/chat/stream`、按角色隔离工具、RAG V3 溯源/拒答卡片、6条滑动窗口+滚动摘要上下文压缩）
+│   ├── intent_router.py         # 本地 ONNX 轻量意图路由器（L0 规则 → L1 bge-base-zh-v1.5 Selective-INT8 ONNX → L2 门控/RBAC 硬隔离与工具裁剪，零 PyTorch 推理依赖）
 │   ├── exam_service.py          # RAG 出题与 AI 语义判分引擎
 │   └── llm_client.py            # DeepSeek 主引擎 + 智谱 GLM 备用自动切换（单例连接池复用）
 ├── mcp_server/                  # 官方 MCP SDK 服务（HTTP JSON-RPC + stdio，5 大工具）
@@ -85,7 +86,7 @@ python -m app.mcp_server.server --transport stdio
 # 后端端到端测试 + RAG 2.0/V3 + 持久化 Checkpointer / 游标分页测试（零外网 Key 依赖）
 cd backend
 $env:PYTHONPATH = "."
-pytest tests/test_rag_v2.py tests/test_db_and_checkpointer.py tests/test_backend_e2e.py -v
+pytest tests/test_intent_router.py tests/test_rag_v2.py tests/test_db_and_checkpointer.py tests/test_backend_e2e.py -v
 
 # 知识库 22 份多格式语料生成、入库与 80 题 V1→V3 五档实网消融评测
 python scripts/build_kb_corpus.py

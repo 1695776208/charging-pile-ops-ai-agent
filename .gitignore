@@ -18,6 +18,9 @@ backend/data/uploads/inspection/
 backend/data/uploads/fault/
 backend/data/uploads/knowledge/
 
+# Local ONNX intent router weights (>100MB GitHub limit; sync via SCP or train via intent-router-lab)
+*.onnx
+
 # Raw unedited screen recordings, exported demos & dist zips
 video/
 voice_clone/

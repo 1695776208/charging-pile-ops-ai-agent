@@ -143,6 +143,12 @@ class Settings(BaseSettings):
     RATE_LIMIT_PER_MINUTE: int = 600
     MAX_REPLAN_COUNT: int = 3
 
+    # Local INT8 ONNX Intent Router (L0 rule -> L1 INT8 ONNX -> L2 gate / RBAC)
+    INTENT_ROUTER_ENABLED: bool = True
+    INTENT_ROUTER_MODEL_DIR: str = ""
+    INTENT_ROUTER_CONFIDENCE_THRESHOLD: float = 0.72
+    INTENT_ROUTER_HIGH_CONFIDENCE_THRESHOLD: float = 0.86
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import date, datetime
 import time
 import uuid
@@ -17,6 +18,7 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
+from fastapi.responses import StreamingResponse
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1322,6 +1324,45 @@ async def copilot_chat(
         channel=req.channel,
         origin_lat=req.origin_lat,
         origin_lng=req.origin_lng,
+    )
+
+
+@router.post("/ai/copilot/chat/stream")
+async def copilot_chat_stream(
+    req: CopilotChatRequest,
+    current_user: CurrentUserContext = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """标准 SSE (text/event-stream) 流式 Copilot 对话接口：毫秒推路由标签 -> 工具执行事件 -> 真 Token 逐字输出。"""
+    if not (req.message or "").strip():
+        raise HTTPException(status_code=400, detail="请输入对话内容")
+
+    async def event_gen():
+        try:
+            async for item in copilot_agent.chat_stream(
+                db,
+                user=current_user,
+                message_text=req.message,
+                session_id=req.session_id,
+                channel=req.channel,
+                origin_lat=req.origin_lat,
+                origin_lng=req.origin_lng,
+            ):
+                ev_name = str(item.get("event") or "message")
+                payload = json.dumps(item.get("data") or {}, ensure_ascii=False)
+                yield f"event: {ev_name}\ndata: {payload}\n\n"
+        except Exception as exc:  # noqa: BLE001
+            err_payload = json.dumps({"detail": str(exc)}, ensure_ascii=False)
+            yield f"event: error\ndata: {err_payload}\n\n"
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )
 
 

@@ -128,6 +128,10 @@
       <div v-for="(m, idx) in messages" :key="m.id || idx" class="chat-row" :class="m.role">
         <div v-if="m.role === 'user'" class="bubble user">{{ m.content }}</div>
         <div v-else class="ai-wrap">
+          <div v-if="m.router_decision" class="router-pill" :class="routerPillClass(m.router_decision)">
+            <span>{{ routerPillText(m.router_decision) }}</span>
+            <span class="router-lat">{{ m.router_decision.latency_ms }}ms</span>
+          </div>
           <div v-if="m.tool_traces?.length" class="trace-pill" @click="m._show = !m._show">
             <span>⚡ 已调用 {{ m.tool_traces.length }} 个工具：{{ m.tool_traces.map((t: any) => t.label).join(' · ') }}</span>
             <span style="color: #2563eb">{{ m._show ? '收起' : '详情' }}</span>
@@ -139,7 +143,7 @@
             </div>
           </div>
 
-          <div class="bubble ai">{{ m.content }}</div>
+          <div class="bubble ai">{{ m.content }}<span v-if="m._streaming" class="stream-cursor">▍</span><span v-if="m._streaming && !m.content" class="stream-status">{{ m._statusText || '正在思考...' }}</span></div>
 
           <div v-for="(card, ci) in m.action_cards || []" :key="ci" class="ac-card">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
@@ -186,8 +190,8 @@
         </div>
       </div>
 
-      <div v-if="sending" class="chat-row assistant">
-        <div class="bubble ai" style="color: #64748b">🤖 正在调用工具分析全平台实时数据...</div>
+      <div v-if="sending && !messages.some((x) => x._streaming)" class="chat-row assistant">
+        <div class="bubble ai" style="color: #64748b">🤖 正在建立 SSE 流式通道...</div>
       </div>
     </div>
 
@@ -229,13 +233,49 @@ const sending = ref(false)
 const restored = ref(false)
 
 const adminPrompts = [
-  '📈 总结今天全平台最紧急的3个风险和逾期单',
-  '🛡️ 储能电池舱热失控冒烟分级预警与消防处置红线',
-  '⚡ 直流桩报 DC-E104 绝缘报警的标准排查与处置步骤',
-  '👷 12位师傅里谁最忙、谁最空闲可派单？',
-  '📝 查看全员知识库技能考核成绩和薄弱点',
-  '📤 帮我生成一份平台运营简报推到飞书',
+  '刚才打开柜门一股焦糊味，里面线皮都发黑了',
+  '不是查工单，就问今天上海天气怎么样',
+  '总结今天全平台最紧急的3个风险和逾期单',
+  '不用查我个人业绩，我要看12位师傅里谁最空闲',
+  '看看今天上海天气怎么样，顺便规划我手头工单路线，再写份日报推飞书',
+  'DC-E104 绝缘报警标准排查与处置步骤',
 ]
+
+const DOMAIN_LABELS: Record<string, string> = {
+  kb_troubleshoot: '故障规范/知识库',
+  personal_ops: '个人工单/业绩',
+  route_and_env: '路线/天气/电价',
+  report_and_quiz: '汇报/刷题',
+  admin_analytics: '全平台管理大盘',
+  chitchat: '寒暄闲聊',
+  multi_domain: '跨多域复合',
+}
+
+function routerPillClass(rd: any) {
+  if (!rd) return ''
+  if (rd.rbac_blocked) return 'blocked'
+  if (rd.fast_chitchat) return 'fast'
+  if (rd.source === 'l0_rule') return 'l0'
+  if (rd.source === 'l2_escalated') return 'escalate'
+  return 'onnx'
+}
+
+function routerPillText(rd: any) {
+  if (!rd) return ''
+  const dom = DOMAIN_LABELS[rd.domain] || rd.domain
+  const pct = Math.round(Number(rd.confidence || 0) * 100)
+  if (rd.rbac_blocked) return `🛡️ 本地 INT8 ONNX · 越权秒拦（${pct}%）· 0 Token`
+  if (rd.fast_chitchat) return `⚡ 本地路由 · 寒暄直答 · 0 Token`
+  if (rd.source === 'l0_rule') {
+    const cnt = rd.allowed_tools_count
+    return `⚡ L0 规则快车道 · ${dom}${cnt >= 0 ? ` · 工具裁剪至 ${cnt} 个` : ''}`
+  }
+  if (rd.source === 'l2_escalated') return `🔀 本地 INT8 ONNX · ${dom} · 升级全量 ReAct`
+  if (rd.source === 'rule_fallback') return `⚙️ 规则兜底 · ${dom}`
+  const cnt = rd.allowed_tools_count
+  const extra = rd.force_kb_grounding ? ' · 强绑RAG' : ''
+  return `🧠 本地 INT8 ONNX · ${dom} · 置信度 ${pct}%${cnt >= 0 ? ` · 工具裁剪至 ${cnt} 个` : ''}${extra}`
+}
 
 function formatTime(iso?: string) {
   if (!iso) return ''
@@ -320,30 +360,121 @@ async function sendText(custom?: string) {
   if (!txt || sending.value) return
   if (!custom) draft.value = ''
   messages.value.push({ role: 'user', content: txt })
+  const aiEntry: any = {
+    id: `stream-${Date.now()}`,
+    role: 'assistant',
+    content: '',
+    tool_traces: [],
+    action_cards: [],
+    follow_ups: [],
+    router_decision: null,
+    _show: false,
+    _streaming: true,
+    _statusText: '正在识别意图...',
+  }
+  messages.value.push(aiEntry)
+  const reactiveAi = messages.value[messages.value.length - 1]
   scrollToBottom()
   sending.value = true
   try {
-    const { data } = await api.post('/ai/copilot/chat', {
-      message: txt,
-      session_id: sessionId.value || null,
-      channel: 'admin',
+    const token = localStorage.getItem('ops_token')
+    const resp = await fetch('/api/v1/ai/copilot/chat/stream', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({
+        message: txt,
+        session_id: sessionId.value || null,
+        channel: 'admin',
+      }),
     })
-    sessionId.value = data.session_id
-    if (data.memory_state) {
-      memoryState.value = data.memory_state
+    if (resp.status === 401) {
+      localStorage.removeItem('ops_token')
+      localStorage.removeItem('ops_user')
+      window.location.href = '/login'
+      return
     }
-    messages.value.push({
-      id: data.message_id,
-      role: 'assistant',
-      content: data.answer,
-      tool_traces: data.tool_traces || [],
-      action_cards: data.action_cards || [],
-      follow_ups: data.follow_ups || [],
-      _show: false,
-    })
+    if (!resp.ok || !resp.body) {
+      throw new Error(`HTTP ${resp.status}`)
+    }
+    const reader = resp.body.getReader()
+    const decoder = new TextDecoder('utf-8')
+    let buffer = ''
+
+    const handleFrame = (raw: string) => {
+      const normalized = raw.replace(/\r\n/g, '\n')
+      let evName = 'message'
+      const dataLines: string[] = []
+      for (const line of normalized.split('\n')) {
+        if (line.startsWith('event:')) evName = line.slice(6).trim()
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim())
+      }
+      if (!dataLines.length) return
+      let payload: any = {}
+      try {
+        payload = JSON.parse(dataLines.join('\n'))
+      } catch {
+        return
+      }
+      if (evName === 'router') {
+        reactiveAi.router_decision = payload
+        reactiveAi._statusText = '正在分析并调用工具...'
+      } else if (evName === 'status') {
+        reactiveAi._statusText = payload.text || '正在生成...'
+      } else if (evName === 'tool_start') {
+        reactiveAi._statusText = `正在调用 ${payload.label || payload.tool}...`
+      } else if (evName === 'tool_done') {
+        if (payload.trace) reactiveAi.tool_traces.push(payload.trace)
+        if (Array.isArray(payload.new_cards) && payload.new_cards.length) {
+          reactiveAi.action_cards.push(...payload.new_cards)
+        }
+      } else if (evName === 'cards') {
+        if (Array.isArray(payload.action_cards)) {
+          reactiveAi.action_cards = payload.action_cards
+        }
+      } else if (evName === 'token') {
+        reactiveAi.content += String(payload.delta || '')
+      } else if (evName === 'done') {
+        sessionId.value = payload.session_id || sessionId.value
+        if (payload.memory_state) memoryState.value = payload.memory_state
+        reactiveAi.id = payload.message_id || reactiveAi.id
+        if (payload.answer) reactiveAi.content = payload.answer
+        if (Array.isArray(payload.tool_traces)) reactiveAi.tool_traces = payload.tool_traces
+        if (Array.isArray(payload.action_cards)) reactiveAi.action_cards = payload.action_cards
+        if (Array.isArray(payload.follow_ups)) reactiveAi.follow_ups = payload.follow_ups
+        if (payload.router_decision) reactiveAi.router_decision = payload.router_decision
+        reactiveAi._streaming = false
+      } else if (evName === 'error') {
+        throw new Error(payload.detail || '流式响应异常')
+      }
+      scrollToBottom()
+    }
+
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let sepIdx = buffer.search(/\r?\n\r?\n/)
+      while (sepIdx >= 0) {
+        const sepLen = buffer.slice(sepIdx).startsWith('\r\n\r\n') ? 4 : 2
+        const block = buffer.slice(0, sepIdx)
+        buffer = buffer.slice(sepIdx + sepLen)
+        if (block.trim()) handleFrame(block)
+        sepIdx = buffer.search(/\r?\n\r?\n/)
+      }
+    }
+    if (buffer.trim()) handleFrame(buffer)
+    reactiveAi._streaming = false
     fetchSessions()
     scrollToBottom()
   } catch {
+    reactiveAi._streaming = false
+    if (!reactiveAi.content) {
+      reactiveAi.content = 'AI 助手流式响应失败，请稍后重试。'
+    }
     message.error('AI 助手响应失败，请稍后重试')
   } finally {
     sending.value = false
@@ -602,6 +733,42 @@ function openUrl(url: string) {
   background: #ffffff;
   color: #1e293b;
   border: 1px solid #e2e8f0;
+}
+.router-pill {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 8px;
+  margin-bottom: 5px;
+  border: 1px solid transparent;
+}
+.router-pill.onnx { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.router-pill.l0 { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.router-pill.fast { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+.router-pill.escalate { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+.router-pill.blocked { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.router-lat {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+.stream-cursor {
+  display: inline-block;
+  color: #2563eb;
+  margin-left: 2px;
+  animation: curBlink 0.9s steps(2, start) infinite;
+}
+.stream-status {
+  color: #64748b;
+  font-size: 12px;
+  margin-left: 4px;
+}
+@keyframes curBlink {
+  to { visibility: hidden; }
 }
 .trace-pill {
   display: flex;

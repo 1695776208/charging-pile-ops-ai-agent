@@ -4,7 +4,7 @@ import hashlib
 import os
 import re
 import time
-from typing import Any, Optional
+from typing import Any, AsyncIterator, Optional
 
 from app.core.config import get_settings
 from app.core.observability import metrics_registry
@@ -269,6 +269,101 @@ class LLMGateway:
                 metrics_registry.inc_agent_event(f"llm_toolchat_error_{provider['name']}")
                 continue
         return None
+
+    async def stream_chat_with_tools(
+        self,
+        *,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        temperature: Optional[float] = None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """OpenAI 兼容流式 Function Calling（主引擎 DeepSeek -> 失败自动切智谱 GLM）。
+
+        产出事件字典：
+        - `{"type": "token", "delta": str, "provider": str, "model": str}`
+        - `{"type": "final", "content": str, "tool_calls": list, "provider": str, "model": str}`
+        - `{"type": "unavailable"}`（所有在线引擎不可用或已禁用）
+        """
+        settings = get_settings()
+        chain = self._provider_chain()
+        if not chain:
+            yield {"type": "unavailable"}
+            return
+
+        for provider in chain:
+            emitted_any = False
+            try:
+                client = self._get_openai_client(provider, settings.LLM_TIMEOUT_SECONDS)
+                stream = await client.chat.completions.create(
+                    model=provider["model"],
+                    messages=messages,
+                    tools=tools if tools else None,
+                    tool_choice="auto" if tools else None,
+                    temperature=temperature if temperature is not None else 0.25,
+                    stream=True,
+                )
+                text_parts: list[str] = []
+                tc_map: dict[int, dict[str, str]] = {}
+
+                async for chunk in stream:
+                    choices = getattr(chunk, "choices", None) or []
+                    if not choices:
+                        continue
+                    delta = getattr(choices[0], "delta", None)
+                    if delta is None:
+                        continue
+
+                    d_content = getattr(delta, "content", None)
+                    if d_content:
+                        text_parts.append(d_content)
+                        emitted_any = True
+                        yield {
+                            "type": "token",
+                            "delta": d_content,
+                            "provider": provider["name"],
+                            "model": provider["model"],
+                        }
+
+                    d_tcs = getattr(delta, "tool_calls", None) or []
+                    for tc in d_tcs:
+                        idx = int(getattr(tc, "index", 0) or 0)
+                        slot = tc_map.setdefault(idx, {"id": "", "name": "", "arguments": ""})
+                        tc_id = getattr(tc, "id", None)
+                        if tc_id:
+                            slot["id"] = tc_id
+                        fn = getattr(tc, "function", None)
+                        if fn is not None:
+                            fn_name = getattr(fn, "name", None)
+                            if fn_name:
+                                slot["name"] += fn_name
+                            fn_args = getattr(fn, "arguments", None)
+                            if fn_args:
+                                slot["arguments"] += fn_args
+
+                tcalls = [tc_map[k] for k in sorted(tc_map.keys()) if tc_map[k]["name"]]
+                for i_tc, item in enumerate(tcalls):
+                    if not item["id"]:
+                        item["id"] = f"call_stream_{i_tc}"
+                    if not item["arguments"]:
+                        item["arguments"] = "{}"
+
+                metrics_registry.inc_agent_event(f"llm_toolchat_stream_success_{provider['name']}")
+                yield {
+                    "type": "final",
+                    "content": "".join(text_parts).strip(),
+                    "tool_calls": tcalls,
+                    "provider": provider["name"],
+                    "model": provider["model"],
+                }
+                return
+            except Exception:
+                metrics_registry.inc_agent_event(f"llm_toolchat_stream_error_{provider['name']}")
+                # 若已经向前端吐过部分 token，不要再换模型重复拼接半截答案
+                if emitted_any:
+                    return
+                continue
+
+        yield {"type": "unavailable"}
 
     def configured_providers(self) -> dict[str, Any]:
         settings = get_settings()
