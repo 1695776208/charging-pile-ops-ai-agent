@@ -431,19 +431,21 @@ async def _build_smart_advisories(db: AsyncSession, orders: list[WorkOrder]) -> 
             }
         )
 
-    # 2. 半月周期巡检（默认每 15 天一次）到期自动提醒（确认派发半月巡后自动消退）
+    # 2. 周期巡检到期自动提醒（实时读取系统参数 periodic_cycle_days，确认派发后自动消退）
     if unassigned_periodic is not None or not ai_dispatched_periodic_today:
         periodic_stations = sh_stations[:4]
+        cycle_label = "每15天/半月" if cycle_days == 15 else f"每{cycle_days}天"
+        cycle_desc = "（每半个月一次）" if cycle_days == 15 else f"（已按系统规则设为每 {cycle_days} 天一次）"
         advisories.append(
             {
                 "id": "adv_semi_monthly",
                 "level": "info",
-                "tag": f"周期巡检提醒（每{cycle_days}天/半月）",
+                "tag": f"周期巡检提醒（{cycle_label}）",
                 "title": (
-                    f"周期计划检测：华东片区 {len(periodic_stations)} 座超充站距离上次例行巡检已满 {cycle_days} 天（每半个月一次），"
-                    "建议立即派发【半月周期巡检】工单"
+                    f"周期计划检测：华东片区 {len(periodic_stations)} 座超充站距离上次例行巡检已满 {cycle_days} 天{cycle_desc}，"
+                    f"建议立即派发【{cycle_days}天周期巡检】工单"
                 ),
-                "action_label": "去一键派发半月巡",
+                "action_label": f"去一键派发{cycle_days}天巡检",
                 "preset": {
                     "order_type": "巡视",
                     "project_id": unassigned_periodic.project_id if unassigned_periodic else default_proj,

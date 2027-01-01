@@ -128,14 +128,24 @@ class OpsPlatformMCPServer:
             return res
 
         if tool_name == "get_weather_advisory":
+            from app.models.entities import SysParam
+
             region = str(args.get("region") or "上海市")
             lat = float(args["lat"]) if args.get("lat") is not None else None
             lng = float(args["lng"]) if args.get("lng") is not None else None
-            high_temp_c = float(args.get("high_temp_c", 35.0))
-            low_temp_c = float(args.get("low_temp_c", 5.0))
+
+            insp_row = (await db.execute(select(SysParam).where(SysParam.param_key == "inspection_rules"))).scalar_one_or_none()
+            insp_rules = (insp_row.param_value or {}) if insp_row else {}
+            default_high = float(insp_rules.get("high_temp_alert_c", 35.0))
+            default_low = float(insp_rules.get("low_temp_alert_c", 5.0))
+
+            high_temp_c = float(args["high_temp_c"]) if args.get("high_temp_c") is not None else default_high
+            low_temp_c = float(args["low_temp_c"]) if args.get("low_temp_c") is not None else default_low
             res = await integration_service.get_weather_advisory_async(
                 region, lat, lng, high_temp_c=high_temp_c, low_temp_c=low_temp_c
             )
+            res["configured_high_temp_c"] = high_temp_c
+            res["configured_low_temp_c"] = low_temp_c
             res["mcp_latency_ms"] = round((time.perf_counter() - t0) * 1000, 1)
             return res
 

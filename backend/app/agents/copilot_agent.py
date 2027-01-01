@@ -1383,6 +1383,27 @@ class OpsCopilotAgent:
         is_admin = user.data_scope in ("platform", "project", "station")
         role_desc = "平台调度管理员（拥有全平台大盘、12人团队调度与考核查看权限）" if is_admin else f"一线运维工程师「{user.real_name}」（仅可查询本人业绩/工单/请假、多站路线规划、公共知识库、实时天气电价与个人飞书汇报）"
 
+        # 实时读取系统参数表中的最新周期巡检与预警规则（确保管理员在后台改完立即在 AI 助手中生效）
+        param_rows = (await db.execute(select(SysParam))).scalars().all()
+        pmap = {p.param_key: (p.param_value or {}) for p in param_rows}
+        wo_r = pmap.get("work_order_rules", {})
+        insp_r = pmap.get("inspection_rules", {})
+        rem_r = pmap.get("reminder_rules", {})
+        ai_sw = pmap.get("ai_switches", {})
+        runtime_rules_block = (
+            "\n\n【当前平台实时生效的系统参数配置（管理员在「系统与知识库 → 周期巡检与预警规则」最新保存值，若与静态制度文档不同，回答“当前平台配置/阈值/周期”时必须以此实时配置为准）】\n"
+            f"- 默认周期巡检间隔：每 {int(wo_r.get('periodic_cycle_days', 15))} 天一次\n"
+            f"- 每位师傅每日最多接单上限：{int(wo_r.get('max_daily_subtasks_per_staff', 6))} 单\n"
+            f"- 现场 GPS 签到允许定位偏差：{int(insp_r.get('gps_max_distance_meters', 500))} 米\n"
+            f"- 工单快到期提前提醒：{int(rem_r.get('due_soon_hours', 12))} 小时\n"
+            f"- 高温特巡触发阈值：≥ {int(insp_r.get('high_temp_alert_c', 35))} ℃\n"
+            f"- 寒潮特巡触发阈值：≤ {int(insp_r.get('low_temp_alert_c', 5))} ℃\n"
+            f"- 高峰负荷特巡触发阈值：≥ {int(insp_r.get('peak_load_alert_pct', 85))}%\n"
+            f"- 自动预警高温/高峰特巡开关：{'已开启' if ai_sw.get('auto_special_patrol_advisory', True) else '已关闭'}\n"
+            f"- AI 派单需人工确认：{'必须确认' if ai_sw.get('require_human_confirmation', True) else '自动派发'}\n"
+            f"- 巡检异常必须上传照片：{'必填' if insp_r.get('require_photo_on_abnormal', True) else '选填'}\n"
+        )
+
         memory_block = (
             f"\n\n【历史对话上下文压缩摘要（已压缩前 {compressed_cnt} 条滑出窗口的早期消息，回答追问时请结合以下关键事实）】\n{memory_summary}\n"
             if (compressed_cnt > 0 and memory_summary)
@@ -1392,7 +1413,7 @@ class OpsCopilotAgent:
         system_prompt = (
             f"你是充电桩运维管理 AI 平台的专属智能助手 Copilot。当前对话用户是：{role_desc}，今天日期：{date.today()}。\n"
             "工作原则（必须严格执行）：\n"
-            "1. 【强制知识库查证】凡涉及设备故障码、现场异常（如冒烟、起火、异响、过温、绝缘报警、插枪无反应、跳闸、拔不出枪、压差等大白话描述）、消防安全操作、国标规范、备件规格/采购底价、巡检周期/审批制度，以及外部车企品牌（特斯拉/蔚来/比亚迪/宁德时代/理想/问界等）问题，**第一步必须先调用 rag_search_knowledge 检索企业知识库**，绝对禁止跳过查库直接用通用常识作答！\n"
+            "1. 【强制知识库查证】凡涉及设备故障码、现场异常（如冒烟、起火、异响、过温、绝缘报警、插枪无反应、跳闸、拔不出枪、压差等大白话描述）、消防安全操作、国标规范、备件规格/采购底价、巡检周期/审批制度，以及外部车企品牌（特斯拉/蔚来/比亚迪/宁德时代/理想/问界等）问题，**第一步必须先调用 rag_search_knowledge 检索企业知识库**，绝对禁止跳过查库直接用通用常识作答！若问题询问的是“当前系统设置的巡检周期/高温寒潮阈值/派单上限”，务必结合下方【当前平台实时生效的系统参数配置】准确回答最新生效值。\n"
             "2. 【严格忠实知识库与安全拒答】当 rag_search_knowledge 返回命中结果时，必须严格依据企业知识库父块原文里的具体措施、数值与红线（如灭火介质、阈值、备件编号、周期）分点作答，并在开头或结尾明确标注引用文档《标题》；当 rag_search_knowledge 返回 refusal_triggered=true（0 条命中）时，**必须直接安全拒答**，明确告知『本平台知识库暂未收录该资料（或当前账号无权限查看），为防止误导已触发安全拒答』，严禁编造步骤、协议参数或价格！\n"
             "3. 遇到需要查实时数据、个人业绩、手头工单、多站路线规划、天气、分时电价、请假、工作汇报、模拟考核的问题，同样必须优先调用对应工具获取真实结果，严禁编造数字。\n"
             "4. 如果用户想规划多站跑单路线（哪怕提到多个站点名或“规划手头几个单的路线”），务必调用 plan_my_multi_stop_route。\n"
@@ -1401,6 +1422,7 @@ class OpsCopilotAgent:
             "7. 如果用户想刷题自测/模拟考核，调用 start_practice_quiz。\n"
             "8. 如果一线员工试图越权套取他人隐私或全平台敏感信息，礼貌说明权限边界。\n"
             "9. 回答风格自然亲切、条理清晰、禁止输出乱码或原始 JSON。"
+            f"{runtime_rules_block}"
             f"{memory_block}"
         )
 

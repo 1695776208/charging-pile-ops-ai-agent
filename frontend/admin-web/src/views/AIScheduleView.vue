@@ -45,7 +45,7 @@
       <div style="margin-bottom: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
         <span style="font-size: 13px; color: #475569; font-weight: 600">快速选派单模式：</span>
         <a-radio-group v-model:value="modePreset" button-style="solid" @change="applyModePreset">
-          <a-radio-button value="semi_monthly">半月周期巡检（每15天）</a-radio-button>
+          <a-radio-button value="semi_monthly">周期巡检（每{{ periodicCycleDays }}天）</a-radio-button>
           <a-radio-button value="weekly">周巡视</a-radio-button>
           <a-radio-button value="defect">突发故障消缺</a-radio-button>
           <a-radio-button value="special">高温/寒潮/高峰特巡</a-radio-button>
@@ -289,6 +289,7 @@ const activeTask = ref<any>(null)
 const selectedPlanId = ref('A')
 const overrides = reactive<Record<number, string>>({})
 const modePreset = ref('semi_monthly')
+const periodicCycleDays = ref(15)
 
 const form = reactive({
   project_id: '',
@@ -478,6 +479,15 @@ onMounted(async () => {
   const [pRes, sRes] = await Promise.all([api.get('/admin/projects'), api.get('/admin/stations')])
   projects.value = pRes.data.items || []
   stations.value = sRes.data.items || []
+  try {
+    const paramRes = await api.get('/admin/system/params')
+    const woRule = (paramRes.data.items || []).find((x: any) => x.param_key === 'work_order_rules')
+    if (woRule?.param_value?.periodic_cycle_days) {
+      periodicCycleDays.value = Number(woRule.param_value.periodic_cycle_days)
+    }
+  } catch {
+    // Non-platform roles may not have access to /admin/system/params
+  }
   await Promise.all([loadPendingOrders(), loadHistory()])
 
   const qWoId = route.query.wo_id as string | undefined
